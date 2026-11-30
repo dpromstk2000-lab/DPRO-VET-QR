@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#123d31">
+<title>DPRO PET CARE｜病院管理 公開DEMO</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<style>
+:root{
+  --green:#123d31;--green2:#1d7255;--sage:#e7f3ed;--bg:#f3f6f4;--ink:#18312a;--muted:#687b74;
+  --line:#d7e3dd;--amber:#8b6318;--amberbg:#fff6de;--red:#9d3d3d;--redbg:#fff0f0;
+  --blue:#326b8b;--bluebg:#eef7fb;--white:#fff;--shadow:0 16px 44px rgba(20,55,44,.11)
+}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);line-height:1.55;font-family:-apple-system,BlinkMacSystemFont,"Noto Sans JP","Yu Gothic",sans-serif;background:linear-gradient(180deg,#eef6f1 0,#fbfaf6 42%,#f3f6f4 100%)}
+button,input,select{font:inherit}button{cursor:pointer}
+.page{width:min(1420px,calc(100% - 24px));margin:auto;padding:16px 0 44px}
+.hero{display:grid;grid-template-columns:1.18fr .82fr;gap:18px;border-radius:28px;padding:25px;background:linear-gradient(135deg,#10392d,#1b6b50);color:#fff;box-shadow:var(--shadow);overflow:hidden;position:relative}
+.hero:after{content:"SOURCE";position:absolute;right:-12px;bottom:-42px;font-size:108px;font-weight:1000;opacity:.05}
+.badge{display:inline-flex;padding:6px 11px;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.13);border-radius:999px;font-size:12px;font-weight:950}
+.hero h1{font-size:clamp(30px,4vw,50px);line-height:1.12;margin:12px 0 8px;letter-spacing:-.04em}
+.hero p{margin:0;color:rgba(255,255,255,.88);font-weight:750;max-width:860px}
+.heroNav{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;position:relative;z-index:1}
+.heroNav a{color:#fff;text-decoration:none;border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.1);padding:8px 11px;border-radius:11px;font-size:12px;font-weight:900}
+.heroSide{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:center;position:relative;z-index:1}
+.heroMetric{border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.11);border-radius:17px;padding:13px}.heroMetric span{font-size:11px;opacity:.82;font-weight:850}.heroMetric b{display:block;font-size:25px;margin-top:2px}
+
+.toolbar{display:grid;grid-template-columns:minmax(210px,1fr) auto auto auto;gap:9px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:12px;margin-top:14px;box-shadow:0 8px 28px rgba(24,49,42,.06)}
+input,select{width:100%;border:1px solid #cad9d1;border-radius:11px;padding:10px 12px;color:var(--ink);background:#fff}
+.btn{border:0;border-radius:11px;padding:10px 14px;font-weight:950}.btn.main{background:var(--green);color:#fff}.btn.soft{background:var(--sage);color:var(--green)}
+.notice{margin-top:11px;padding:11px 13px;border-radius:13px;border:1px solid var(--line);font-size:12px;font-weight:800}.notice.ok{background:#eef9f2;color:#24623f;border-color:#cce7d4}.notice.ng{background:var(--redbg);color:#8b3131;border-color:#efcccc}.notice.info{background:var(--bluebg);color:#285f77;border-color:#cde0e9}
+
+.sourceMetrics{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:13px}
+.metric{background:#fff;border:1px solid var(--line);border-radius:17px;padding:13px;box-shadow:0 8px 24px rgba(24,49,42,.05)}
+.metric span{display:block;color:var(--muted);font-size:10px;font-weight:900}.metric b{display:block;font-size:26px;line-height:1.2;margin-top:2px}
+.metric.web{border-top:4px solid #4c7dc4}.metric.line{border-top:4px solid #24a765}.metric.phone{border-top:4px solid #d49a31}.metric.counter{border-top:4px solid #7b67ad}.metric.other{border-top:4px solid #8d9994}
+
+.filters{display:grid;grid-template-columns:1fr 1fr auto;gap:9px;margin-top:13px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:11px}
+.panel{margin-top:13px;background:#fff;border:1px solid var(--line);border-radius:21px;padding:17px;box-shadow:0 10px 30px rgba(24,49,42,.06)}
+.panelHead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:12px}.panelHead h2{margin:0;font-size:21px}.panelHead p{margin:3px 0 0;color:var(--muted);font-size:11px}
+.countPill{display:inline-flex;background:var(--sage);color:var(--green);border-radius:999px;padding:5px 9px;font-size:11px;font-weight:950;white-space:nowrap}
+
+.list{display:grid;gap:9px}
+.row{border:1px solid var(--line);border-radius:15px;padding:12px;background:#fff;display:grid;grid-template-columns:82px minmax(0,1fr) auto;gap:11px;align-items:start}
+.row.attention{border-color:#e6c66f;background:#fffaf0}.row.examining{border-color:#9ccdb8;background:#f2fbf6}
+.timeBox{border-radius:12px;background:#f3f7f5;padding:9px;text-align:center;font-weight:950;color:var(--green);min-height:57px}.timeBox small{display:block;font-size:9px;color:var(--muted);font-weight:850}.timeBox b{font-size:17px}
+.mainText b{display:block;font-size:15px}.mainText>span{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}.chip{display:inline-flex;border-radius:999px;padding:3px 7px;background:#f2f5f3;color:#52625b;font-size:10px;font-weight:900}
+.chip.green{background:var(--sage);color:var(--green)}.chip.amber{background:var(--amberbg);color:var(--amber)}.chip.red{background:var(--redbg);color:var(--red)}
+.source{display:inline-flex;border-radius:999px;padding:3px 8px;font-size:10px;font-weight:1000;border:1px solid transparent}
+.source.web{background:#eef5ff;color:#315f9d;border-color:#cbdcf4}.source.line{background:#e9f8ef;color:#137745;border-color:#bee8cf}.source.phone{background:#fff6df;color:#875b0a;border-color:#efd799}.source.counter{background:#f3effb;color:#5c478d;border-color:#d8cef0}.source.other{background:#f1f3f2;color:#59645f;border-color:#dce1de}
+.type{display:inline-flex;border-radius:999px;padding:3px 8px;font-size:10px;font-weight:1000;background:#eef6f2;color:#22654d}
+.status{display:inline-flex;border-radius:999px;padding:5px 8px;background:var(--sage);color:var(--green);font-size:10px;font-weight:950;white-space:nowrap}.status.warn{background:var(--amberbg);color:var(--amber)}.status.done{background:#edf0ef;color:#59645f}.status.red{background:var(--redbg);color:var(--red)}
+.empty{border:1px dashed var(--line);border-radius:14px;padding:24px;text-align:center;color:var(--muted);background:#fafcfb;font-size:12px}
+
+.attention{margin-top:13px;background:#fffaf0;border:1px solid #ead59a;border-radius:18px;padding:14px}.attention h3{margin:0 0 5px}.attentionList{display:flex;flex-wrap:wrap;gap:7px}.alert{border-radius:999px;background:#fff;border:1px solid #ead59a;padding:6px 9px;font-size:11px;font-weight:850;color:#745514}
+.footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:14px;color:var(--muted);font-size:10px}
+
+@media(max-width:950px){.hero{grid-template-columns:1fr}.sourceMetrics{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:700px){.toolbar,.filters{grid-template-columns:1fr 1fr}.sourceMetrics{grid-template-columns:1fr 1fr}.row{grid-template-columns:70px 1fr}.row>.status{grid-column:2}.heroSide{grid-template-columns:1fr 1fr}}
+@media(max-width:440px){.page{width:min(100% - 14px,1420px);padding-top:7px}.hero{padding:20px 16px;border-radius:21px}.toolbar,.filters{grid-template-columns:1fr}.panel{padding:14px}}
+[hidden]{display:none!important}#demoGate{max-width:480px;margin:7vh auto;padding:24px}#demoForm{display:grid;gap:12px}#demoForm button{min-height:48px}.demo-row-actions{display:grid;gap:8px;justify-items:start}.demo-row-actions button{font-size:12px;min-height:40px}.metric[role=button],.heroMetric[role=button]{cursor:pointer}.metric[role=button]:focus-visible,.heroMetric[role=button]:focus-visible{outline:3px solid #dbad48}.toolbar{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:440px){.toolbar{grid-template-columns:1fr}.demo-row-actions{grid-column:2}.heroMetric b{font-size:22px}}</style>
+</head>
+<body>
+<main class="page"><section class="panel" id="demoGate"><h1>病院・オーナー管理DEMO</h1><p>実装済みの共通受付一覧を架空データで体験します。メール登録不要・DEMOコード1234。</p><form id="demoForm"><label for="demoPin">DEMOコード</label><input id="demoPin" type="password" inputmode="numeric" autocomplete="off" required><button class="btn main" type="submit">管理DEMOを開く</button></form><p id="demoError" role="status"></p></section><div id="demoApp" hidden>
+<section class="hero">
+  <div>
+    <span class="badge">DPRO PET CARE｜病院管理 公開DEMO・架空データ</span>
+    <h1>本日の病院運用</h1>
+    <p>順番受付と日時指定予約を同じ一覧で確認します。WEB・LINE・電話・窓口を別管理にせず、どこから入った受付かだけsourceで識別します。</p>
+    <nav class="heroNav">
+      <a href="#demoGuide">操作ガイド</a><a href="https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/pet-care.html">製品ページに戻る</a>
+    </nav>
+  </div>
+  <div class="heroSide">
+    <div class="heroMetric"><span>本日受付 合計</span><b id="heroTotal">-</b></div>
+    <div class="heroMetric"><span>順番受付</span><b id="heroQueue">-</b></div>
+    <div class="heroMetric"><span>日時指定予約</span><b id="heroAppointments">-</b></div>
+    <div class="heroMetric"><span>要確認</span><b id="heroAttention">-</b></div>
+  </div>
+</section>
+
+<section class="toolbar">
+  <button id="refresh" class="btn soft" type="button">表示を更新</button><button id="resetDemo" class="btn soft" type="button">架空データを初期化</button><button id="logout" class="btn soft" type="button">DEMO終了</button>
+</section>
+<div id="globalNotice" class="notice info">架空データ専用です。本番API・LINE・DBには接続しません。</div>
+
+<section class="sourceMetrics">
+  <div class="metric web"><span>WEB</span><b id="mWeb">-</b></div>
+  <div class="metric line"><span>LINE</span><b id="mLine">-</b></div>
+  <div class="metric phone"><span>電話</span><b id="mPhone">-</b></div>
+  <div class="metric counter"><span>窓口</span><b id="mCounter">-</b></div>
+  <div class="metric other"><span>院内・その他</span><b id="mOther">-</b></div>
+</section>
+
+<section class="filters">
+  <select id="sourceFilter">
+    <option value="all">受付元：すべて</option>
+    <option value="web">WEB</option><option value="line">LINE</option><option value="phone">電話</option><option value="counter">窓口</option><option value="other">院内・その他</option>
+  </select>
+  <select id="typeFilter">
+    <option value="all">受付種別：すべて</option><option value="queue">順番受付</option><option value="appointment">日時指定予約</option>
+  </select>
+  <button id="resetFilter" class="btn soft" type="button">絞込解除</button>
+</section>
+
+<section id="attentionPanel" class="attention" hidden>
+  <h3>要確認</h3><div id="attentionList" class="attentionList"></div>
+</section>
+
+<section class="panel">
+  <div class="panelHead">
+    <div><h2>本日共通受付一覧</h2><p>WEB / LINE / 電話 / 窓口を同じ一覧で表示。受付方式は「順番」「日時予約」の種別バッジで確認します。</p></div>
+    <span id="listCount" class="countPill">0件</span>
+  </div>
+  <div id="unifiedList" class="list"><div class="empty">読み込み待ちです。</div></div>
+</section>
+
+<section class="panel" id="demoGuide"><h2>操作ガイド</h2><p>受付元・種別のカードまたは絞り込みを選び、一覧を確認します。順番受付の模擬ボタンで来院受付→診察→会計待ち→完了を体験できます。日時指定予約は一覧確認のみ。実際のQR読取、予約登録、病院設定、LINE通知はこのDEMOでは行いません。</p></section><div class="footer"><span id="updatedAt">最終更新：-</span><span>模擬操作のみ。再読み込みで初期状態に戻ります。</span></div>
+</div></main>
+
+<script>
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;");
+let current=[],unlocked=false,queue=[],appointments=[];
+function seed(){queue=[{demoId:'q1',queue_number:11,pet_name:'DEMO ポチ',guardian_name:'サンプルA',purpose:'通常診療',source:'line',status:'waiting'},{demoId:'q2',queue_number:12,pet_name:'DEMO ミケ',guardian_name:'サンプルB',purpose:'予防接種',source:'web',status:'checked_in'},{demoId:'q3',queue_number:13,pet_name:'DEMO ココ',guardian_name:'サンプルC',purpose:'再診',source:'phone',status:'examining'},{demoId:'q4',queue_number:14,pet_name:'DEMO ハナ',guardian_name:'サンプルD',purpose:'お薬',source:'counter',status:'accounting'}];appointments=[{demoId:'a1',pet_name:'DEMO ソラ',guardian_name:'サンプルE',service_name:'日時指定予約',start_time:'09:30',status:'confirmed',source:'web'},{demoId:'a2',pet_name:'DEMO モモ',guardian_name:'サンプルF',service_name:'健康診断',start_time:'14:00',status:'confirmed',source:'line'}]}
+const next={waiting:'checked_in',checked_in:'examining',examining:'accounting',accounting:'completed'};
+function todayJST(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())}
+function nowMinutesJST(){const p=new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",hour12:false,hour:"2-digit",minute:"2-digit"}).formatToParts(new Date());return Number(p.find(x=>x.type==="hour")?.value||0)*60+Number(p.find(x=>x.type==="minute")?.value||0)}
+function timeMin(v){const a=String(v||"").slice(0,5).split(":");return a.length===2?Number(a[0])*60+Number(a[1]):9999}
+function timeLabel(v){return String(v||"").slice(0,5)||"-"}
+function queueStatus(x){return String(x?.status||x?.reception_status||x?.queue_status||"")}
+function queueNo(x){return x?.queue_number??x?.reception_number??x?.number??"-"}
+function petName(x){return x?.pet_name||x?.animal_name||x?.pet_name_snapshot||"-"}
+function guardianName(x){return x?.guardian_name||x?.owner_name||x?.customer_name||x?.guardian_name_snapshot||"-"}
+function purpose(x){return x?.purpose||x?.visit_purpose||x?.request_category_label||x?.menu_name||x?.service_name||"通常診療"}
+function sourceOf(x){
+  const raw=String(x?.source||x?.reception_source||x?.booking_source||"").trim().toLowerCase();
+  const text=[
+    x?.purpose,x?.symptoms_summary,x?.staff_note,x?.memo,
+    x?.questionnaire?.reception_source_label,
+    x?.questionnaire?.reception_source
+  ].map(v=>String(v||"")).join(" ");
+  // INTEGRATED-6-R1:
+  // 過去にcounter固定で保存された電話受付も、受付内容の明示ラベルを優先して復元する。
+  if(text.includes("電話受付"))return"phone";
+  if(text.includes("窓口受付")||text.includes("QR来院受付"))return"counter";
+  const aliases={telephone:"phone",front_desk:"counter",manual_front:"counter",window:"counter",qr:"counter",qr_reception:"counter"};
+  if(aliases[raw])return aliases[raw];
+  if(["web","line","phone","counter"].includes(raw))return raw;
+  if(/\bweb\b/i.test(text))return"web";
+  if(/\bline\b/i.test(text))return"line";
+  return"other";
+}
+function sourceLabel(s){return({web:"WEB",line:"LINE",phone:"電話",counter:"窓口",other:"院内・その他"}[s]||"院内・その他")}
+function statusLabel(s,type){if(type==="appointment")return({scheduled:"予約受付",confirmed:"確認済み",checked_in:"来院済み",completed:"完了",cancelled:"キャンセル",no_show:"不在"}[s]||s||"-");return({scheduled:"来院待ち",reserved:"来院予定",waiting:"来院待ち",checked_in:"院内受付済み",examining:"診察中",accounting:"会計待ち",payment_waiting:"会計待ち",completed:"完了",cancelled:"取消",no_show:"不在"}[s]||s||"-")}
+function statusClass(s){if(["cancelled","no_show"].includes(s))return"red";if(s==="completed")return"done";if(["waiting","scheduled","reserved","confirmed"].includes(s))return"warn";return""}
+
+function toUnifiedQueue(x){
+  const s=queueStatus(x),src=sourceOf(x);
+  const visit=String(x.visit_time||x.arrival_time||"").slice(0,5);
+  const created=x.created_at?new Date(x.created_at):null;
+  let sort=visit?timeMin(visit):700+Number(queueNo(x)||999);
+  if(!visit&&created&&!Number.isNaN(created.getTime())){const parts=new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",hour12:false,hour:"2-digit",minute:"2-digit"}).formatToParts(created);sort=Number(parts.find(p=>p.type==="hour")?.value||12)*60+Number(parts.find(p=>p.type==="minute")?.value||0)}
+  return{type:"queue",source:src,status:s,sort,displayTime:visit||`#${queueNo(x)}`,timeTitle:visit?"来院予定":"受付番号",pet:petName(x),guardian:guardianName(x),detail:purpose(x),doctor:x.doctor_name||"",late:false,raw:x};
+}
+function toUnifiedAppointment(x){
+  const s=String(x.status||""),src=sourceOf(x),tm=timeLabel(x.start_time),late=["scheduled","confirmed"].includes(s)&&timeMin(x.start_time)<nowMinutesJST();
+  return{type:"appointment",source:src,status:s,sort:timeMin(x.start_time),displayTime:tm,timeTitle:late?"時刻経過":"予約時間",pet:petName(x),guardian:guardianName(x),detail:x.service_name||"日時指定予約",doctor:x.doctor_name||x.doctor_name_snapshot||"",late,raw:x};
+}
+
+function renderMetrics(items){
+  for(const s of ["web","line","phone","counter","other"]){$(`m${s==="web"?"Web":s==="line"?"Line":s==="phone"?"Phone":s==="counter"?"Counter":"Other"}`).textContent=String(items.filter(x=>x.source===s).length)}
+  $("heroTotal").textContent=String(items.length);$("heroQueue").textContent=String(items.filter(x=>x.type==="queue").length);$("heroAppointments").textContent=String(items.filter(x=>x.type==="appointment").length);
+  const late=items.filter(x=>x.late);$("heroAttention").textContent=String(late.length);
+  $("attentionPanel").hidden=!late.length;$("attentionList").innerHTML=late.map(x=>`<span class="alert">${esc(x.displayTime)} ${esc(x.pet)}｜${esc(x.guardian)}</span>`).join("");
+}
+function renderList(){
+  const sf=$("sourceFilter").value,tf=$("typeFilter").value;
+  const items=current.filter(x=>(sf==="all"||x.source===sf)&&(tf==="all"||x.type===tf));
+  $("listCount").textContent=`${items.length}件`;
+  $("unifiedList").innerHTML=items.length?items.map(x=>`<article class="row ${x.late?"attention":x.status==="examining"?"examining":""}">
+    <div class="timeBox"><small>${esc(x.timeTitle)}</small><b>${esc(x.displayTime)}</b></div>
+    <div class="mainText"><b>${esc(x.pet)}｜${esc(x.guardian)}</b><span>${esc(x.detail)}</span>
+      <div class="chips"><span class="source ${esc(x.source)}">${esc(sourceLabel(x.source))}</span><span class="type">${x.type==="queue"?"順番受付":"日時予約"}</span>${x.doctor?`<span class="chip green">担当 ${esc(x.doctor)}</span>`:""}${x.late?'<span class="chip amber">未着確認</span>':""}</div>
+    </div>
+    <div class="demo-row-actions"><span class="status ${x.late?"warn":statusClass(x.status)}">${esc(statusLabel(x.status,x.type))}</span>${x.type==="queue"&&next[x.status]?`<button class="btn soft" type="button" data-demo-next="${esc(x.raw.demoId)}">${esc(statusLabel(next[x.status],"queue"))}へ</button>`:""}</div>
+  </article>`).join(""):'<div class="empty">条件に一致する本日の受付はありません。</div>';
+}
+
+function load(){if(!unlocked)return;const qs=queue.filter(x=>x.status!=='completed').map(toUnifiedQueue);const ap=appointments.map(toUnifiedAppointment);current=[...qs,...ap].sort((a,b)=>a.sort-b.sort);renderMetrics(current);renderList();$("globalNotice").textContent=`架空データ｜共通受付 ${current.length}件。実際の病院やLINEには反映されません。`;$("updatedAt").textContent='DEMO表示更新：'+todayJST();}
+$("demoForm").addEventListener('submit',e=>{e.preventDefault();if($("demoPin").value.trim()!=='1234'){$("demoError").textContent='DEMOコードは1234です。';return}unlocked=true;seed();$("demoPin").value='';$("demoGate").hidden=true;$("demoApp").hidden=false;load()});
+$("refresh").onclick=load;$("resetDemo").onclick=()=>{if(unlocked){seed();$("resetFilter").click();load()}};$("logout").onclick=()=>{unlocked=false;queue=[];appointments=[];current=[];$("demoApp").hidden=true;$("demoGate").hidden=false;$("demoError").textContent='';$("demoPin").focus()};
+$("sourceFilter").onchange=renderList;$("typeFilter").onchange=renderList;$("resetFilter").onclick=()=>{$("sourceFilter").value='all';$("typeFilter").value='all';renderList()};
+$("unifiedList").addEventListener('click',e=>{const b=e.target.closest('[data-demo-next]');if(!unlocked||!b)return;const q=queue.find(x=>x.demoId===b.dataset.demoNext);if(!q||!next[q.status])return;q.status=next[q.status];load();$("globalNotice").textContent='模擬操作を反映しました。本番への書き込みはありません。'});
+function cardFilter(el,source,type){el.tabIndex=0;el.setAttribute('role','button');const run=()=>{if(!unlocked)return;$("sourceFilter").value=source;$("typeFilter").value=type;renderList();$("unifiedList").scrollIntoView({block:'start'});};el.onclick=run;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();run()}};}
+[['mWeb','web'],['mLine','line'],['mPhone','phone'],['mCounter','counter'],['mOther','other']].forEach(([id,src])=>cardFilter($(id).parentElement,src,'all'));[['heroTotal','all'],['heroQueue','queue'],['heroAppointments','appointment']].forEach(([id,type])=>cardFilter($(id).parentElement,'all',type));
+})();
+</script>
+</body>
+</html>
