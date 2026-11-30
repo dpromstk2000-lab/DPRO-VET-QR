@@ -1,0 +1,112 @@
+name: DPRO PET CARE independent owner DEMO R1
+on:
+  push:
+    paths:
+      - '.github/workflows/dpro-vet-owner-demo-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+jobs:
+  owner-demo:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser QA
+        run: |
+          pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Generate and verify isolated demo
+        run: |
+          python - <<'PY_PATCH'
+          from pathlib import Path
+          import subprocess,re
+          p=Path('today-board.html')
+          assert subprocess.check_output(['git','hash-object',str(p)],text=True).strip()=='52088c18ba24f73720626178ee9909db81f1e91f','source drift; stop'
+          s=p.read_text()
+          def rep(a,b):
+           global s
+           assert s.count(a)==1, a[:100]
+           s=s.replace(a,b)
+          rep('<script src="./config.js"></script>', '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; connect-src \'none\'; form-action \'none\'; base-uri \'none\'; object-src \'none\'">')
+          rep('本日共通受付一覧 INTEGRATED-6','病院管理 公開DEMO')
+          rep('<main class="page">','<main class="page"><section class="panel" id="demoGate"><h1>病院・オーナー管理DEMO</h1><p>実装済みの共通受付一覧を架空データで体験します。メール登録不要・DEMOコード1234。</p><form id="demoForm"><label for="demoPin">DEMOコード</label><input id="demoPin" type="password" inputmode="numeric" autocomplete="off" required><button class="btn main" type="submit">管理DEMOを開く</button></form><p id="demoError" role="status"></p></section><div id="demoApp" hidden>')
+          rep('</main>','</div></main>')
+          rep('DPRO PET CARE INTEGRATED-6-R1｜WEB・LINE・電話・窓口 共通受付一覧','DPRO PET CARE｜病院管理 公開DEMO・架空データ')
+          rep('入口は違っても、<br>受付はひとつ。','本日の病院運用')
+          rep('<a id="scanPcLink">受付PC</a><a id="queueAdminLink">順番受付設定</a><a id="appointmentAdminLink">日時予約管理</a><a id="doctorLink">ドクター画面</a><a id="settingsLink">HP・LINE共通設定</a>','<a href="#demoGuide">操作ガイド</a><a href="https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/pet-care.html">製品ページに戻る</a>')
+          rep('<input id="adminCode" type="password" placeholder="管理コード">\n  <button id="saveCode" class="btn main" type="button">保存して接続</button>\n  <button id="refresh" class="btn soft" type="button">最新情報に更新</button>\n  <button id="clearCode" class="btn soft" type="button">削除</button>','<button id="refresh" class="btn soft" type="button">表示を更新</button><button id="resetDemo" class="btn soft" type="button">架空データを初期化</button><button id="logout" class="btn soft" type="button">DEMO終了</button>')
+          rep('管理コードを保存すると、本日の順番受付と日時指定予約を1つの一覧へまとめます。','架空データ専用です。本番API・LINE・DBには接続しません。')
+          rep('30秒ごとに自動更新｜詳細操作は既存の受付PC・日時予約管理・ドクター画面を使用します。','模擬操作のみ。再読み込みで初期状態に戻ります。')
+          rep('<div class="footer">','<section class="panel" id="demoGuide"><h2>操作ガイド</h2><p>受付元・種別のカードまたは絞り込みを選び、一覧を確認します。順番受付の模擬ボタンで来院受付→診察→会計待ち→完了を体験できます。日時指定予約は一覧確認のみ。実際のQR読取、予約登録、病院設定、LINE通知はこのDEMOでは行いません。</p></section><div class="footer">')
+          # Strip original API/auth runtime; retain all canonical display functions.
+          a=s.index('const CONFIG=window.DPRO_VET_CONFIG');b=s.index('function todayJST()',a)
+          s=s[:a]+'''const $=id=>document.getElementById(id);
+          const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;");
+          let current=[],unlocked=false,queue=[],appointments=[];
+          function seed(){queue=[{demoId:'q1',queue_number:11,pet_name:'DEMO ポチ',guardian_name:'サンプルA',purpose:'通常診療',source:'line',status:'waiting'},{demoId:'q2',queue_number:12,pet_name:'DEMO ミケ',guardian_name:'サンプルB',purpose:'予防接種',source:'web',status:'checked_in'},{demoId:'q3',queue_number:13,pet_name:'DEMO ココ',guardian_name:'サンプルC',purpose:'再診',source:'phone',status:'examining'},{demoId:'q4',queue_number:14,pet_name:'DEMO ハナ',guardian_name:'サンプルD',purpose:'お薬',source:'counter',status:'accounting'}];appointments=[{demoId:'a1',pet_name:'DEMO ソラ',guardian_name:'サンプルE',service_name:'日時指定予約',start_time:'09:30',status:'confirmed',source:'web'},{demoId:'a2',pet_name:'DEMO モモ',guardian_name:'サンプルF',service_name:'健康診断',start_time:'14:00',status:'confirmed',source:'line'}]}
+          const next={waiting:'checked_in',checked_in:'examining',examining:'accounting',accounting:'completed'};
+          ''' +s[b:]
+          a=s.index('function page(file)');b=s.index('function queueStatus(',a);s=s[:a]+s[b:]
+          rep('<span class="status ${x.late?"warn":statusClass(x.status)}">${esc(statusLabel(x.status,x.type))}</span>','<div class="demo-row-actions"><span class="status ${x.late?"warn":statusClass(x.status)}">${esc(statusLabel(x.status,x.type))}</span>${x.type==="queue"&&next[x.status]?`<button class="btn soft" type="button" data-demo-next="${esc(x.raw.demoId)}">${esc(statusLabel(next[x.status],"queue"))}へ</button>`:""}</div>')
+          a=s.index('async function load(){');b=s.index('})();',a)
+          s=s[:a]+'''function load(){if(!unlocked)return;const qs=queue.filter(x=>x.status!=='completed').map(toUnifiedQueue);const ap=appointments.map(toUnifiedAppointment);current=[...qs,...ap].sort((a,b)=>a.sort-b.sort);renderMetrics(current);renderList();$("globalNotice").textContent=`架空データ｜共通受付 ${current.length}件。実際の病院やLINEには反映されません。`;$("updatedAt").textContent='DEMO表示更新：'+todayJST();}
+          $("demoForm").addEventListener('submit',e=>{e.preventDefault();if($("demoPin").value.trim()!=='1234'){$("demoError").textContent='DEMOコードは1234です。';return}unlocked=true;seed();$("demoPin").value='';$("demoGate").hidden=true;$("demoApp").hidden=false;load()});
+          $("refresh").onclick=load;$("resetDemo").onclick=()=>{if(unlocked){seed();$("resetFilter").click();load()}};$("logout").onclick=()=>{unlocked=false;queue=[];appointments=[];current=[];$("demoApp").hidden=true;$("demoGate").hidden=false;$("demoError").textContent='';$("demoPin").focus()};
+          $("sourceFilter").onchange=renderList;$("typeFilter").onchange=renderList;$("resetFilter").onclick=()=>{$("sourceFilter").value='all';$("typeFilter").value='all';renderList()};
+          $("unifiedList").addEventListener('click',e=>{const b=e.target.closest('[data-demo-next]');if(!unlocked||!b)return;const q=queue.find(x=>x.demoId===b.dataset.demoNext);if(!q||!next[q.status])return;q.status=next[q.status];load();$("globalNotice").textContent='模擬操作を反映しました。本番への書き込みはありません。'});
+          function cardFilter(el,source,type){el.tabIndex=0;el.setAttribute('role','button');const run=()=>{if(!unlocked)return;$("sourceFilter").value=source;$("typeFilter").value=type;renderList();$("unifiedList").scrollIntoView({block:'start'});};el.onclick=run;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();run()}};}
+          [['mWeb','web'],['mLine','line'],['mPhone','phone'],['mCounter','counter'],['mOther','other']].forEach(([id,src])=>cardFilter($(id).parentElement,src,'all'));[['heroTotal','all'],['heroQueue','queue'],['heroAppointments','appointment']].forEach(([id,type])=>cardFilter($(id).parentElement,'all',type));
+          ''' +s[b:]
+          rep('</style>','''[hidden]{display:none!important}#demoGate{max-width:480px;margin:7vh auto;padding:24px}#demoForm{display:grid;gap:12px}#demoForm button{min-height:48px}.demo-row-actions{display:grid;gap:8px;justify-items:start}.demo-row-actions button{font-size:12px;min-height:40px}.metric[role=button],.heroMetric[role=button]{cursor:pointer}.metric[role=button]:focus-visible,.heroMetric[role=button]:focus-visible{outline:3px solid #dbad48}.toolbar{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:440px){.toolbar{grid-template-columns:1fr}.demo-row-actions{grid-column:2}.heroMetric b{font-size:22px}}</style>''')
+          assert 'fetch(' not in s and 'localStorage' not in s and 'sessionStorage' not in s and 'connect-src \'none\'' in s and '<script src=' not in s
+          assert len(re.findall(r'<script>',s))==1
+          Path('owner-demo.html').write_text(s)
+          Path('/tmp/vet-demo.js').write_text(re.search(r'<script>(.*?)</script>',s,re.S).group(1))
+          subprocess.run(['node','--check','/tmp/vet-demo.js'],check=True)
+          print('PASS isolated existing board UI, no API, no storage, CSP, JS syntax')
+          PY_PATCH
+          python - <<'PY_QA'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          with sync_playwright() as p:
+           browser=p.chromium.launch()
+           for width in [1440,390]:
+            page=browser.new_page(viewport={'width':width,'height':900})
+            requests=[]; errors=[]
+            page.on('request',lambda req:requests.append(req.url) if req.url.startswith(('http:','https:')) else None)
+            page.on('pageerror',lambda e:errors.append(str(e)))
+            page.goto(Path('owner-demo.html').resolve().as_uri())
+            assert page.locator('#demoApp').is_hidden()
+            page.locator('#demoPin').fill('9999');page.locator('#demoForm button').click();assert page.locator('#demoApp').is_hidden()
+            page.locator('#demoPin').fill('1234');page.locator('#demoForm button').click();assert page.locator('#demoApp').is_visible()
+            assert page.locator('#heroTotal').inner_text()=='6'
+            assert page.locator('#heroQueue').inner_text()=='4'
+            assert page.locator('#heroAppointments').inner_text()=='2'
+            page.locator('.metric.web').click();assert page.locator('#listCount').inner_text()=='2件'
+            page.locator('#resetFilter').click();assert page.locator('#listCount').inner_text()=='6件'
+            for label in ['院内受付済み','診察中','会計待ち']:
+             page.locator('[data-demo-next="q1"]').click();assert label in page.locator('[data-demo-next="q1"]').locator('..').inner_text()
+            page.locator('[data-demo-next="q1"]').click();assert page.locator('#heroTotal').inner_text()=='5'
+            page.locator('#resetDemo').click();assert page.locator('#heroTotal').inner_text()=='6'
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+2')
+            page.locator('#logout').click();assert page.locator('#demoApp').is_hidden()
+            assert not requests and not errors,(requests,errors)
+            page.close();print(f'PASS {width}: code, counts, card filter, four workflow transitions, reset, logout, viewport, zero network and JS errors')
+           browser.close()
+          PY_QA
+      - name: Commit verified demo only
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- owner-demo.html
+          git diff --cached --quiet && exit 0
+          git commit -m 'PET CARE: isolated common reception owner demo'
+          git push
+      - name: Request Pages publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST repos/${{ github.repository }}/pages/builds || echo 'Check automatic Pages workflow separately'
