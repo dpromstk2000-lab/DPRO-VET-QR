@@ -1,0 +1,135 @@
+name: DPRO PET CARE independent owner dashboard R2
+on:
+  push:
+    paths:
+      - '.github/workflows/dpro-vet-owner-dashboard-r2.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: dpro-vet-owner-dashboard-r2
+  cancel-in-progress: false
+jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser QA
+        run: |
+          pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Patch only the isolated owner demo and verify
+        run: |
+          set -euo pipefail
+          cat > /tmp/vet-r2-extra.js <<'JS_EXTRA'
+          const titles={dashboard:'ダッシュボード',board:'本日共通受付',appointments:'日時予約管理',patients:'飼い主・ペット管理',workflow:'院内進行',settings:'病院設定',line:'HP・LINE連携',modules:'その他の管理機能',guide:'操作ガイド'};
+          const defaults={clinic:'DPRO DEMO 動物病院',reception:'通常診療',morningOpen:'09:00',morningClose:'12:00',afternoonOpen:'15:00',afternoonClose:'18:00',closed:'水曜日',notice:'架空の病院お知らせです。'};
+          let clinicSettings={...defaults};
+          function showView(view){if(!unlocked||!Object.hasOwn(titles,view))return;document.querySelectorAll('[data-panel]').forEach(el=>{el.hidden=el.dataset.panel!==view});document.querySelectorAll('.vet-nav [data-view]').forEach(el=>{if(el.dataset.view===view)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current')});$('vetTitle').textContent=titles[view];$('vetBack').hidden=view==='dashboard';if(view==='board')renderList();window.scrollTo(0,0);}
+          function resetExtra(){clinicSettings={...defaults};Object.entries({vetClinic:'clinic',vetReception:'reception',vetMorningOpen:'morningOpen',vetMorningClose:'morningClose',vetAfternoonOpen:'afternoonOpen',vetAfternoonClose:'afternoonClose',vetClosed:'closed',vetNotice:'notice'}).forEach(([id,key])=>{$(id).value=clinicSettings[key]});$('vetSearch').value='';['vetApptMsg','vetFlowMsg','vetSettingsMsg'].forEach(id=>$(id).textContent='');$('sourceFilter').value='all';$('typeFilter').value='all';}
+          function allPets(){return [...queue,...appointments].filter((x,i,a)=>a.findIndex(y=>y.pet_name===x.pet_name&&y.guardian_name===x.guardian_name)===i);}
+          function renderPets(){const q=$('vetSearch').value.toLowerCase().trim();const list=allPets().filter(x=>(x.pet_name+' '+x.guardian_name).toLowerCase().includes(q));$('vetPatients').innerHTML=list.map(x=>`<div class="vet-tile"><strong>${esc(x.pet_name)}</strong><span>飼い主：${esc(x.guardian_name)}</span><span>受付内容：${esc(x.purpose||x.service_name)}</span></div>`).join('')||'<div class="empty">該当データなし</div>';}
+          function renderPreview(){$('vetPreview').innerHTML=['ホームページ','LINE'].map(channel=>`<article class="vet-tile"><strong>${channel}（表示例）</strong><b style="font-size:18px">${esc(clinicSettings.clinic)}</b><span>${esc(clinicSettings.reception)}</span><span>午前 ${esc(clinicSettings.morningOpen)}〜${esc(clinicSettings.morningClose)}</span><span>午後 ${esc(clinicSettings.afternoonOpen)}〜${esc(clinicSettings.afternoonClose)}</span><span>定休日 ${esc(clinicSettings.closed)}</span><span>${esc(clinicSettings.notice)}</span></article>`).join('');}
+          function renderExtra(){const counts=[['本日共通受付',current.length,'board','受付一覧'],['日時予約',appointments.filter(a=>a.status!=='cancelled').length,'appointments','予約一覧'],['飼い主・ペット',allPets().length,'patients','検索'],['院内受付済',queue.filter(x=>x.status==='checked_in').length,'workflow','進行確認'],['診察中',queue.filter(x=>x.status==='examining').length,'workflow','進行確認'],['会計待ち',queue.filter(x=>x.status==='accounting').length,'workflow','進行確認']];$('vetKpis').innerHTML=counts.map(([label,n,view,hint])=>`<button class="vet-tile" data-jump="${view}"><strong>${label}</strong><b>${n}</b><span>${hint} →</span></button>`).join('');$('vetAppointments').innerHTML=appointments.map(a=>`<article class="vet-tile vet-appt"><div><strong>${esc(a.pet_name)}｜${esc(a.guardian_name)}</strong><span>${esc(a.service_name)}｜${esc(statusLabel(a.status,'appointment'))}</span></div>${a.status==='cancelled'?'<span>取消済み</span>':`<input aria-label="${esc(a.pet_name)} 予約時刻" type="time" step="1800" value="${esc(a.start_time)}" data-appt-time="${esc(a.demoId)}"><button type="button" class="btn soft" data-appt-save="${esc(a.demoId)}">時刻変更</button><button type="button" class="btn soft" data-appt-cancel="${esc(a.demoId)}">予約取消</button>`}</article>`).join('');$('vetStages').innerHTML=['waiting','checked_in','examining','accounting','completed'].map(s=>{const rows=queue.filter(x=>x.status===s);return `<section class="vet-stage"><h3>${esc(statusLabel(s,'queue'))}（${rows.length}）</h3>${rows.map(q=>`<article><strong>#${q.queue_number} ${esc(q.pet_name)}</strong><span>${esc(q.guardian_name)}</span>${next[s]?`<button class="btn main" type="button" data-flow-next="${esc(q.demoId)}">${esc(statusLabel(next[s],'queue'))}へ</button>`:''}</article>`).join('')||'<small>対象なし</small>'}</section>`;}).join('');renderPets();renderPreview();}
+          document.querySelector('.vet-shell').addEventListener('click',e=>{if(!unlocked)return;const nav=e.target.closest('[data-view],[data-jump]');if(nav){if((nav.dataset.view||nav.dataset.jump)==='board'){$('sourceFilter').value='all';$('typeFilter').value='all'}showView(nav.dataset.view||nav.dataset.jump);return;}const flow=e.target.closest('[data-flow-next]');if(flow){const q=queue.find(x=>x.demoId===flow.dataset.flowNext);if(q&&next[q.status]){q.status=next[q.status];load();$('vetFlowMsg').textContent='架空データを更新しました。';}return;}const save=e.target.closest('[data-appt-save]'),cancel=e.target.closest('[data-appt-cancel]');if(save||cancel){const a=appointments.find(x=>x.demoId===(save?.dataset.apptSave||cancel?.dataset.apptCancel));if(!a||a.status==='cancelled')return;if(save){const time=document.querySelector('[data-appt-time="'+a.demoId+'"]').value;if(!/^(?:[01]\d|2[0-3]):(?:00|30)$/.test(time)){$('vetApptMsg').textContent='00分または30分を選択してください。';return;}a.start_time=time;}else a.status='cancelled';load();$('vetApptMsg').textContent='架空予約を更新しました。';}});
+          $('vetBack').onclick=()=>showView('dashboard');$('sideLogout').onclick=()=>$('logout').click();$('vetSearch').oninput=renderPets;
+          $('vetSettings').addEventListener('submit',e=>{e.preventDefault();if(!unlocked)return;const v={clinic:$('vetClinic').value.trim(),reception:$('vetReception').value,morningOpen:$('vetMorningOpen').value,morningClose:$('vetMorningClose').value,afternoonOpen:$('vetAfternoonOpen').value,afternoonClose:$('vetAfternoonClose').value,closed:$('vetClosed').value,notice:$('vetNotice').value};if(!v.clinic||v.morningOpen>=v.morningClose||v.afternoonOpen>=v.afternoonClose){$('vetSettingsMsg').textContent='病院名・受付時間を確認してください。';return;}clinicSettings=v;renderPreview();$('vetSettingsMsg').textContent='架空設定を保存しました。HP・LINEの表示例で確認できます。';});
+          JS_EXTRA
+          python - <<'PY_PATCH'
+          from pathlib import Path
+          import subprocess,re
+          p=Path('owner-demo.html')
+          assert subprocess.check_output(['git','hash-object',str(p)],text=True).strip()=='137dbacb70bbbbc29a09d4fb482992ae2bdea5d2','owner demo baseline drift; stop'
+          s=p.read_text()
+          def rep(a,b):
+           global s
+           assert s.count(a)==1,(a[:120],s.count(a))
+           s=s.replace(a,b)
+          rep('実装済みの共通受付一覧を架空データで体験します。メール登録不要・DEMOコード1234。','病院の運用ホーム・受付・予約・飼い主／ペット管理・医院設定を架空データで体験します。メール登録不要・DEMOコード1234。')
+          rep('<div id="demoApp" hidden>','''<div id="demoApp" hidden><div class="vet-shell"><aside class="vet-nav" aria-label="管理メニュー"><div class="vet-brand">DPRO PET CARE<small>病院・オーナー管理 DEMO</small></div><nav>
+          <button data-view="dashboard">ダッシュボード</button><button data-view="board">本日共通受付</button><button data-view="appointments">日時予約管理</button><button data-view="patients">飼い主・ペット管理</button><button data-view="workflow">院内進行</button><button data-view="settings">病院設定</button><button data-view="line">HP・LINE連携</button><button data-view="modules">その他の管理機能</button></nav><div class="vet-nav-bottom"><button data-view="guide">操作ガイド</button><a href="https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/pet-care.html">製品ページに戻る</a><button id="sideLogout">DEMO終了</button></div></aside><div class="vet-content"><header class="vet-head"><div><small>架空データ専用 / 本番・LINEへの接続なし</small><h1 id="vetTitle">ダッシュボード</h1></div><button id="vetBack" class="btn soft" hidden>← ダッシュボードに戻る</button></header><div id="vetOverview" data-panel="dashboard"><section class="panel"><h2>本日の病院運用</h2><p>受付・予約・院内進行をまとめて確認。各カードから対象の一覧へ移動できます。</p><div class="vet-cards" id="vetKpis"></div></section><section class="panel"><h2>主な管理メニュー</h2><div class="vet-cards"><button class="vet-tile" data-jump="appointments"><strong>日時予約管理</strong><span>予約の確認・模擬変更</span></button><button class="vet-tile" data-jump="patients"><strong>飼い主・ペット管理</strong><span>登録情報の検索</span></button><button class="vet-tile" data-jump="workflow"><strong>院内進行</strong><span>受付から会計・完了まで</span></button><button class="vet-tile" data-jump="settings"><strong>病院設定</strong><span>受付状態・診療時間</span></button><button class="vet-tile" data-jump="line"><strong>HP・LINE連携</strong><span>共通設定の表示例</span></button><button class="vet-tile" data-jump="modules"><strong>その他の管理機能</strong><span>既存機能と体験範囲</span></button></div></section></div><div data-panel="board" id="vetBoard" hidden>''')
+          rep('<nav class="heroNav">\n      <a href="#demoGuide">操作ガイド</a><a href="https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/pet-care.html">製品ページに戻る</a>\n    </nav>','')
+          rep('<section class="panel" id="demoGuide">','''</div><section class="panel" data-panel="appointments" hidden><h2>日時指定予約一覧</h2><p>架空の本日予約です。日時の変更と取消を模擬体験できます。実予約は登録されません。</p><div id="vetAppointments" class="list"></div><p id="vetApptMsg" role="status"></p></section><section class="panel" data-panel="patients" hidden><h2>飼い主・ペット検索</h2><label for="vetSearch">飼い主名・ペット名</label><input id="vetSearch" placeholder="例：ポチ"><div id="vetPatients" class="list" style="margin-top:14px"></div><p>登録・編集・LINE本人連携は実運用の認証画面で行う機能です。</p></section><section class="panel" data-panel="workflow" hidden><h2>院内進行</h2><p>順番受付の進行を模擬操作します。診療記録そのものではありません。</p><div class="vet-stages" id="vetStages"></div><p id="vetFlowMsg" role="status"></p></section><section class="panel" data-panel="settings" hidden><h2>病院共通設定（模擬）</h2><p>入力・保存はこのDEMOのメモリ内のみ。実際の設定、予約可否、LINE通知には反映しません。</p><form id="vetSettings"><div class="vet-form"><label>病院名<input id="vetClinic" maxlength="80" required></label><label>本日の受付状態<select id="vetReception"><option>通常診療</option><option>受付停止</option><option>午前休診</option><option>午後休診</option><option>休診</option></select></label><label>午前開始<input type="time" id="vetMorningOpen" required></label><label>午前終了<input type="time" id="vetMorningClose" required></label><label>午後開始<input type="time" id="vetAfternoonOpen" required></label><label>午後終了<input type="time" id="vetAfternoonClose" required></label><label>定休日<select id="vetClosed"><option>水曜日</option><option>日曜日</option><option>設定なし</option></select></label><label>飼い主向けお知らせ<input id="vetNotice" maxlength="150"></label></div><button class="btn main" type="submit">架空設定を保存</button><p id="vetSettingsMsg" role="status"></p></form></section><section class="panel" data-panel="line" hidden><h2>HP・LINE共通設定の表示例</h2><p>保存した架空設定をHP・LINEそれぞれの表示例に反映します。実サイトやLINEには送信しません。</p><div class="vet-cards" id="vetPreview"></div></section><section class="panel" data-panel="modules" hidden><h2>既存システムの管理機能</h2><p>下記は実装済みの個別画面です。この公開DEMOでは本番APIへ接続しないため操作対象外です。</p><div class="vet-cards">'''+''.join(f'<div class="vet-tile"><strong>{name}</strong><span>{desc}</span><small>本番認証後の機能・このDEMOでは操作なし</small></div>' for name,desc in [('週間予約ボード','既存の予約確認'),('受付PC・iPad','QR読取・窓口受付'),('獣医師画面','診察進行・フォロー指示'),('LINE呼出管理','実際の通知管理'),('予防・再診リコール','予定・対象確認'),('ワクチン間隔設定','接種間隔の管理'),('LINE未連携フォロー','連携案内'),('データ管理・移行','既存システムからの乗換'),('SYSTEM CHECK','本番接続確認')])+'''</div></section><section class="panel" data-panel="guide" id="demoGuide" hidden>''')
+          rep('日時指定予約は一覧確認のみ。実際のQR読取、予約登録、病院設定、LINE通知はこのDEMOでは行いません。','日時予約の変更・取消、ペット検索、院内進行、医院設定の模擬保存も体験できます。実際のQR読取、予約登録、LINE送信や本番設定の更新は行いません。左メニューから切り替え、戻るボタンでダッシュボードに戻れます。')
+          rep('</div></main>','</div></div></div></main>')
+          rep('</style>','''
+          #demoApp .vet-shell{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start}.vet-nav{background:var(--green);color:white;padding:16px 10px;border-radius:16px;position:sticky;top:12px;display:flex;flex-direction:column;min-height:calc(100vh - 40px);max-height:calc(100vh - 24px);overflow:auto}.vet-brand{font-size:19px;font-weight:950;padding:8px}.vet-brand small{display:block;font-size:11px;color:#d1e6de}.vet-nav nav,.vet-nav-bottom{display:grid;gap:5px}.vet-nav button,.vet-nav a{font:inherit;color:#fff;background:transparent;border:0;text-align:left;padding:12px 10px;border-radius:8px;text-decoration:none;cursor:pointer}.vet-nav button[aria-current=page],.vet-nav button:hover,.vet-nav a:hover{background:#ffffff24}.vet-nav-bottom{margin-top:auto;padding-top:12px;border-top:1px solid #ffffff30}.vet-content{min-width:0}.vet-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0}.vet-head h1{font-size:27px;margin:0}.vet-head small{color:var(--muted)}.vet-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.vet-tile{border:1px solid var(--line);border-radius:13px;padding:14px;background:#f7faf8;color:var(--ink);text-align:left;display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}.vet-tile strong{font-size:16px}.vet-tile b{font-size:28px;color:var(--green)}.vet-tile span,.vet-tile small{font-size:13px;color:var(--muted)}button.vet-tile:hover{background:var(--sage)}.vet-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.vet-form label{display:grid;gap:5px;font-weight:700}.vet-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.vet-stage{border:1px solid var(--line);border-radius:12px;padding:10px;background:#f6faf8}.vet-stage h3{margin:0 0 8px;font-size:15px}.vet-stage article{background:#fff;padding:10px;border:1px solid var(--line);border-radius:9px;margin:8px 0;display:grid;gap:6px}.vet-content .hero{padding:16px}.vet-content .hero h1{font-size:28px}.vet-content .hero:after{display:none}.vet-content .heroMetric b{font-variant-numeric:tabular-nums}.vet-content .heroMetric span,.vet-content .metric span{font-size:13px}.vet-content .row .mainText b{font-size:16px}.vet-content .row .mainText>span{font-size:13px}.vet-content button:focus-visible,.vet-content input:focus-visible,.vet-nav button:focus-visible{outline:3px solid #cc9b2b;outline-offset:2px}.vet-appt{display:grid;grid-template-columns:minmax(0,1fr) 110px auto auto;gap:8px;align-items:center}.vet-appt input{min-width:0}.vet-form input,.vet-form select{width:100%}.vet-stage button{min-height:42px}@media(max-width:900px){#demoApp .vet-shell{grid-template-columns:185px minmax(0,1fr)}.vet-cards,.vet-stages{grid-template-columns:repeat(2,minmax(0,1fr))}.vet-appt{grid-template-columns:1fr 1fr}}@media(max-width:700px){#demoApp .vet-shell{display:block}.vet-nav{position:static;min-height:0;max-height:none;margin-bottom:12px}.vet-nav nav,.vet-nav-bottom{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.vet-nav-bottom{margin-top:10px}.vet-head{flex-wrap:wrap}.vet-head h1{font-size:22px}.vet-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.vet-form,.vet-stages{grid-template-columns:1fr}.vet-appt{grid-template-columns:1fr}.vet-tile{padding:10px}.vet-tile strong{font-size:14px}}
+          </style>''')
+          # Add modules within the same closure; retain the previous receipt list and operations.
+          extra=Path('/tmp/vet-r2-extra.js').read_text()
+          rep('})();\n</script>',extra+'\n})();\n</script>')
+          # Initial login/reset must restore the same demo fixtures and overview.
+          rep('$("demoApp").hidden=false;load()','$("demoApp").hidden=false;resetExtra();load();showView("dashboard")')
+          rep('seed();$("resetFilter").click();load()','seed();resetExtra();$("resetFilter").click();load();showView("dashboard")')
+          rep('renderMetrics(current);renderList();$("globalNotice")','renderMetrics(current);renderList();renderExtra();$("globalNotice")')
+          # Exclude canceled reservations from today board, preserve history in appointment management.
+          rep('const ap=appointments.map(toUnifiedAppointment);','const ap=appointments.filter(x=>x.status!=="cancelled").map(toUnifiedAppointment);')
+          assert 'connect-src \'none\'' in s and 'fetch(' not in s and 'localStorage' not in s and 'sessionStorage' not in s and '<script src=' not in s
+          assert len(re.findall(r'<script>',s))==1
+          p.write_text(s)
+          Path('/tmp/vet-r2-combined.js').write_text(re.search(r'<script>(.*?)</script>',s,re.S).group(1))
+          subprocess.run(['node','--check','/tmp/vet-r2-combined.js'],check=True)
+          print('PASS: retained common reception UI and isolated owner navigation; no external API')
+          PY_PATCH
+          python - <<'PY_QA'
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+           browser=p.chromium.launch()
+           for width in (1440, 820, 390):
+            page=browser.new_page(viewport={'width':width,'height':900})
+            requests=[]; errors=[]
+            page.on('request',lambda r:requests.append(r.url) if r.url.startswith(('http:','https:')) else None)
+            page.on('pageerror',lambda e:errors.append(str(e)))
+            page.goto(Path('owner-demo.html').resolve().as_uri())
+            assert page.locator('#demoApp').is_hidden()
+            page.locator('#demoPin').fill('9999');page.locator('#demoForm button').click();assert page.locator('#demoApp').is_hidden()
+            page.locator('#demoPin').fill('1234');page.locator('#demoForm button').click();assert page.locator('#vetOverview').is_visible()
+            assert page.locator('#vetKpis button').count()==6
+            assert page.locator('#vetKpis button').first.locator('b').inner_text()=='6'
+            def nav(view):
+             page.locator(f'.vet-nav [data-view="{view}"]').click()
+             assert page.locator(f'[data-panel="{view}"]').is_visible(),view
+             assert page.locator('[data-panel]:visible').count()==1
+             assert page.evaluate('document.documentElement.scrollWidth<=window.innerWidth+2'),(width,view)
+            for view in ('board','appointments','patients','workflow','settings','line','modules','guide','dashboard'):nav(view)
+            page.locator('#vetKpis [data-jump="board"]').click();assert page.locator('#vetBoard').is_visible();assert page.locator('#listCount').inner_text()=='6件'
+            page.locator('#mWeb').locator('..').click();assert page.locator('#listCount').inner_text()=='2件'
+            page.locator('#vetBack').click();assert page.locator('#vetOverview').is_visible()
+            nav('patients');page.locator('#vetSearch').fill('ポチ');assert page.locator('#vetPatients .vet-tile').count()==1
+            page.locator('#vetSearch').fill('存在しない');assert '該当データなし' in page.locator('#vetPatients').inner_text()
+            nav('appointments');page.locator('[data-appt-time="a1"]').fill('10:15');page.locator('[data-appt-save="a1"]').click();assert '00分または30分' in page.locator('#vetApptMsg').inner_text()
+            page.locator('[data-appt-time="a1"]').fill('10:30');page.locator('[data-appt-save="a1"]').click();assert page.locator('[data-appt-time="a1"]').input_value()=='10:30'
+            page.locator('[data-appt-cancel="a2"]').click();assert '取消済み' in page.locator('#vetAppointments').inner_text()
+            nav('board');assert page.locator('#listCount').inner_text()=='5件';assert '10:30' in page.locator('#unifiedList').inner_text()
+            nav('workflow')
+            for _ in range(4):page.locator('[data-flow-next="q1"]').click()
+            assert page.locator('[data-flow-next="q1"]').count()==0
+            nav('board');assert page.locator('#listCount').inner_text()=='4件'
+            nav('settings');page.locator('#vetClinic').fill('テスト動物病院');page.locator('#vetReception').select_option('午後休診');page.locator('#vetSettings button').click();assert '保存しました' in page.locator('#vetSettingsMsg').inner_text()
+            nav('line');assert page.locator('#vetPreview').inner_text().count('テスト動物病院')==2;assert page.locator('#vetPreview').inner_text().count('午後休診')==2
+            nav('board');page.locator('#resetDemo').click();assert page.locator('#vetOverview').is_visible();assert page.locator('#vetKpis button').first.locator('b').inner_text()=='6'
+            nav('settings');assert page.locator('#vetClinic').input_value()=='DPRO DEMO 動物病院'
+            page.locator('#sideLogout').click();assert page.locator('#demoApp').is_hidden()
+            page.reload();assert page.locator('#demoApp').is_hidden();assert not requests,requests;assert not errors,errors
+            page.close();print(f'PASS {width}: nine views, card/back, search, appointment update/cancel, workflow, settings preview/reset, code gate, zero external requests/errors')
+           browser.close()
+          PY_QA
+      - name: Commit only verified owner demo
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only)" = 'owner-demo.html'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add owner-demo.html
+          git commit -m 'PET CARE: isolated owner dashboard with management navigation'
+          git push origin HEAD:main
+      - name: Request Pages publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" || echo 'Automatic Pages publication will be checked independently'
