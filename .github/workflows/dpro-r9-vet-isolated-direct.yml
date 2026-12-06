@@ -1,0 +1,107 @@
+name: DPRO R9 VET isolated direct route upgrade
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: dpro-r9-vet-direct
+  cancel-in-progress: false
+jobs:
+  guarded:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare one guarded isolated DEMO candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/vet-r9 /tmp/vet-evidence
+          cat > /tmp/vet-r9/plan.json <<'PLAN'
+          {
+            "expected_blob": "46c836e136a4217f949d1ec73a014f195026992d",
+            "patch": {
+              "op": "replace",
+              "old": "resetExtra();load();showView(\"dashboard\")});",
+              "new": "resetExtra();load();const view=new URLSearchParams(location.search).get(\"view\");showView(Object.hasOwn(titles,view)?view:\"dashboard\")});",
+              "count": 1
+            },
+            "routes": [
+              [
+                "dashboard",
+                "ダッシュボード"
+              ],
+              [
+                "board",
+                "本日共通受付"
+              ],
+              [
+                "appointments",
+                "日時予約管理"
+              ],
+              [
+                "patients",
+                "飼い主・ペット管理"
+              ],
+              [
+                "workflow",
+                "院内進行"
+              ],
+              [
+                "settings",
+                "病院設定"
+              ],
+              [
+                "line",
+                "HP・LINE連携"
+              ],
+              [
+                "modules",
+                "その他の管理機能"
+              ],
+              [
+                "guide",
+                "操作ガイド"
+              ]
+            ]
+          }
+          PLAN
+          cat > /tmp/vet-r9/prepare.py <<'PY_PREP'
+          import json,hashlib,pathlib
+          p=pathlib.Path('owner-demo.html'); raw=p.read_bytes(); plan=json.loads(pathlib.Path('/tmp/vet-r9/plan.json').read_text()); op=plan['patch']; blob=hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest();assert blob==plan['expected_blob'],'original changed; do not overwrite';s=raw.decode();assert "connect-src 'none'" in s and "form-action 'none'" in s;assert s.count(op['old'])==op['count'];candidate=s.replace(op['old'],op['new']);pathlib.Path('/tmp/vet-r9/owner-demo.html').write_bytes(candidate.encode());print('PASS exact source and one-anchor patch')
+          PY_PREP
+          python /tmp/vet-r9/prepare.py
+          cat > /tmp/vet-r9/qa.cjs <<'JS_QA'
+          const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:assert/strict');const plan=JSON.parse(fs.readFileSync('plan.json')),html=fs.readFileSync('owner-demo.html');const url='https://dpromstk2000-lab.github.io/DPRO-VET-QR/owner-demo.html';
+          (async()=>{const browser=await chromium.launch();const result=[];try{for(const w of [1440,390])for(const [view,title] of plan.routes){const ctx=await browser.newContext({viewport:{width:w,height:900},serviceWorkers:'block'});const denied=[],errors=[];try{await ctx.route('**/*',r=>{const q=r.request();if(q.method()==='GET'&&q.url().split('?')[0]===url)return r.fulfill({status:200,body:html,contentType:'text/html; charset=utf-8'});if(!q.url().endsWith('/favicon.ico'))denied.push(q.url());return r.abort()});const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(url+'?view='+view);await p.locator('#demoPin').fill('1234');await p.locator('#demoForm button[type=submit]').click();assert.equal(await p.locator('#vetTitle').innerText(),title);assert.equal(await p.locator('.vet-nav [aria-current=page]').getAttribute('data-view'),view);assert.ok(await p.locator('[data-panel="'+view+'"]').isVisible());assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(denied,[]);assert.deepEqual(errors,[]);result.push({w,view,pass:true});console.log('PASS '+w+' '+view);}finally{await ctx.close()}}}finally{await browser.close();fs.writeFileSync('/tmp/vet-evidence/qa.json',JSON.stringify(result,null,2))}assert.equal(result.length,18);})().catch(e=>{console.error(e);process.exitCode=1});
+          JS_QA
+          node --check /tmp/vet-r9/qa.cjs
+      - name: Isolated browser QA before commit
+        working-directory: /tmp/vet-r9
+        run: |
+          printf '{"name":"r9-vet-qa","private":true,"version":"1.0.0"}' > package.json
+          npm install --no-save --package-lock=false playwright@1.55.0
+          npx playwright install --with-deps chromium
+          node qa.cjs
+      - name: Commit one validated demo file
+        run: |
+          set -euo pipefail
+          test "$(git hash-object owner-demo.html)" = "46c836e136a4217f949d1ec73a014f195026992d"
+          cp /tmp/vet-r9/owner-demo.html owner-demo.html
+          test "$(git diff --name-only)" = "owner-demo.html"
+          git diff --check
+          git add owner-demo.html
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'DPRO R9 VET: direct view after isolated demo login'
+          git push origin HEAD:main
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DPRO_R9_VET_DIRECT_QA
+          path: /tmp/vet-evidence/
+          if-no-files-found: warn
