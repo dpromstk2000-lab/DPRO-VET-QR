@@ -1,0 +1,282 @@
+name: DPRO VET R13C candidate and isolated QA
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/dpro-vet-r13c-candidate-qa.yml'
+permissions:
+  contents: read
+concurrency:
+  group: vet-r13c-candidate-qa
+  cancel-in-progress: false
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate candidate only, exact original blob guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/vet-r13c/tool /tmp/vet-r13c/candidate /tmp/vet-r13c/evidence
+          cat > /tmp/vet-r13c/tool/support.css <<'VET_R13C_0'
+          .vr-root{box-sizing:border-box;font-family:inherit;font-size:16px;line-height:1.55;color:#18312a;text-align:left;min-width:0}.vr-root *{box-sizing:border-box}.vr-root h2{font-size:20px;margin:0 0 4px}.vr-root p{margin:4px 0 10px}.vr-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.vr-card{display:flex!important;flex-direction:column;gap:5px;align-items:flex-start;min-width:0;width:100%;padding:13px!important;border:1px solid;border-radius:12px;text-decoration:none!important;font:inherit!important;text-align:left!important;cursor:pointer;overflow-wrap:anywhere;min-height:100px}.vr-card strong{font-size:17px}.vr-card small{font-size:13px}.vr-blue{background:#f3f8ff!important;border-color:#b5cde5!important;color:#17477b!important}.vr-green{background:#f7fcf8!important;border-color:#b8d6c3!important;color:#174c3c!important}.vr-yellow{background:#fffbf2!important;border-color:#e6cfaa!important;color:#745016!important}.vr-dashboard{padding:14px;margin:12px 0;background:#fff;border:1px solid #d7e3dd;border-radius:16px}.vr-trigger{font:inherit!important;cursor:pointer;min-height:44px;border-radius:10px;padding:9px 13px;border:1px solid #b5cde5;background:#f3f8ff;color:#17477b}.vr-root :focus-visible,.vr-trigger:focus-visible{outline:3px solid #2c7fb5;outline-offset:2px}.vr-dialog{margin:auto;border:0;border-radius:16px;padding:18px;width:min(810px,calc(100% - 20px));max-width:100%;max-height:90dvh;overflow:auto;box-shadow:0 16px 60px #0004}.vr-dialog::backdrop{background:#0008}.vr-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.vr-close,.vr-btn{font:inherit!important;border:1px solid #ccd9d3;background:#fff;color:#18312a;border-radius:9px;padding:7px 12px;min-height:40px;cursor:pointer}.vr-note{font-size:13px;color:#435951}.vr-tour{position:fixed;z-index:2147483000;width:min(360px,calc(100vw - 16px));max-height:calc(100dvh - 16px);background:#fff;border:2px solid #1d7255;border-radius:14px;padding:10px;box-shadow:0 8px 36px #0004;display:flex;flex-direction:column;gap:5px;overflow:hidden}.vr-tour[hidden]{display:none!important}.vr-drag{font:inherit;font-weight:700;touch-action:none;cursor:grab;border:0;background:#e7f3ed;color:#123d31;border-radius:7px;padding:8px;min-height:38px;text-align:left}.vr-tour h3{font-size:16px;margin:2px 0}.vr-tourbody{overflow:auto;min-height:0;font-size:14px;line-height:1.5}.vr-tourbody p{margin:0 0 4px}.vr-controls{display:flex;gap:5px;flex-wrap:wrap;flex-shrink:0}.vr-controls button{flex:1;min-width:55px;font-size:13px!important;padding:5px}.vr-focus{outline:3px solid #14744e!important;outline-offset:3px;scroll-margin:8px}.vr-error{color:#9d3d3d;font-size:13px}.vr-fallback{margin:8px 0}.vr-navbutton{width:100%;text-align:left}.vr-old-hidden{display:none!important}@media(max-width:650px){.vr-grid{grid-template-columns:1fr}.vr-card{min-height:75px;padding:10px!important}.vr-dialog{padding:12px}.vr-tour{width:min(350px,calc(100vw - 16px))}}
+          
+          VET_R13C_0
+          cat > /tmp/vet-r13c/tool/entry.js <<'VET_R13C_1'
+          /* R13C: static support UI only. No API, credential or business mutations. */
+          (function(){'use strict';
+          const cfg=__VET_SUPPORT_CONFIG__, $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)];
+          const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt)e.textContent=txt;return e};
+          const url=(file,query='')=>new URL(file+query,new URL('./',location.href)).href;
+          const guideURL=url('vet-support-guide.html','?role='+cfg.role), printURL=url('vet-support-print.html','?role='+cfg.role), demoURL=url('owner-demo.html','?support=tour');
+          const roleNote=cfg.demo?'病院・オーナー管理 公開DEMO（架空データ・模擬操作）。':'体験は病院・オーナー管理の独立公開DEMO。現在の業務画面は変更しません。';
+          const dialog=el('dialog','vr-root vr-dialog');dialog.id='vr-dialog';dialog.setAttribute('aria-labelledby','vr-modal-title');
+          const head=el('div','vr-head'),h=el('h2','','操作サポート');h.id='vr-modal-title';const close=el('button','vr-close','閉じる');close.type='button';head.append(h,close);dialog.append(head,el('p','','目的に合わせてお選びください。'));let opener=null;
+          function makeCards(){const grid=el('div','vr-grid');for(const [kind,title,note,link] of [['blue','役割別操作ガイド','調べる｜必要な業務の手順を確認',guideURL],['green','体験型チュートリアル','覚える｜実際の画面で操作を学ぶ',demoURL],['yellow','印刷用操作マニュアル','印刷する｜かんたん操作・詳細操作',printURL]]){const inline=kind==='green'&&cfg.demo;const a=el(inline?'button':'a','vr-card vr-'+kind);a.dataset.vrKind=kind;if(inline){a.type='button';a.addEventListener('click',()=>{if(dialog.open)dialog.close();startTour();});}else{a.href=link;a.target='_blank';a.rel='noopener noreferrer';}a.append(el('strong','',title),el('span','',note),el('small','',inline?'この画面で開始':'別タブで開く ↗'));grid.append(a);}return grid;}
+          dialog.append(makeCards(),el('p','vr-note',roleNote));document.body.append(dialog);close.onclick=()=>dialog.close();dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}});dialog.addEventListener('close',()=>{if(opener&&opener.isConnected)opener.focus({preventScroll:true});});
+          function openSupport(e){opener=e.currentTarget;if(!dialog.open)dialog.showModal();}
+          const trigger=el('button','vr-trigger vr-navbutton','操作サポート');trigger.id='vr-support';trigger.type='button';trigger.onclick=openSupport;
+          let nav=$(cfg.nav||'__none__');if(nav){if(cfg.demo){const old=nav.querySelector('[data-view="guide"]');if(old)old.classList.add('vr-old-hidden');}nav.append(trigger);}else{const dest=$(cfg.fallback||'main')||document.body;const wrap=el('div','vr-root vr-fallback');wrap.append(trigger);dest.append(wrap);}
+          if(cfg.dashboard){const dest=$(cfg.dashboard);if(dest){const root=el('section','vr-root vr-dashboard');root.id='vr-dashboard';root.append(el('h2','','操作サポート'),el('p','','目的に合わせてお選びください。'),makeCards(),el('p','vr-note',roleNote));dest.prepend(root);}}
+          if(cfg.hideOld)all(cfg.hideOld).forEach(e=>e.classList.add('vr-old-hidden'));
+          if(!cfg.demo)return;
+          // The only inline tutorial target is this independently isolated, CSP connect-src none demo.
+          const steps=[['dashboard','#vr-dashboard h2','操作サポート','ガイドと印刷は別タブ。緑のカードから、この架空DEMOで体験できます。'],['dashboard','#vetKpis .vet-tile','本日の病院運用','件数カードから該当する一覧へ移動します。'],['board','#sourceFilter','受付元の確認','WEB・LINE・電話・窓口を絞り込めます。'],['board','#typeFilter','受付種別の確認','順番受付と日時予約を選んで確認します。'],['board','#unifiedList .row .timeBox','本日共通受付一覧','受付番号、予約時間、状態を確認します。案内は受付操作を実行しません。'],['appointments','#vetAppointments .vet-appt strong','日時予約管理','架空予約の時刻変更・取消の場所です。チュートリアルから自動確定は行いません。'],['patients','#vetSearch','飼い主・ペット検索','飼い主名・ペット名で絞り込みます。登録・本人連携は実運用のみです。'],['workflow','#vetStages .vet-stage h3','院内進行','来院待ち→院内受付済み→診察中→会計待ち→完了の流れです。'],['settings','#vetClinic','病院設定','病院名・受付時間・定休日を確認できます。案内では保存しません。'],['line','#vetPreview .vet-tile strong','HP・LINE連携','設定の表示例です。実サイトやLINEには反映・送信されません。'],['modules','[data-panel="modules"] h2','その他の管理機能','受付PC・iPad、獣医師画面、リコール等は実運用の認証画面が必要です。公開DEMOでは操作しません。']];
+          let index=0,start=null,target=null,internal=false,drag=null,manual=false,raf=0;
+          const panel=el('section','vr-root vr-tour');panel.id='vr-tour';panel.hidden=true;panel.setAttribute('aria-label','体験型チュートリアル');const handle=el('button','vr-drag','説明カードを移動');handle.type='button';const title=el('h3'),body=el('div','vr-tourbody'),desc=el('p'),err=el('p','vr-error'),controls=el('div','vr-controls');body.append(desc,err);const prev=el('button','vr-btn','前へ'),next=el('button','vr-btn','次へ'),end=el('button','vr-btn','閉じる');[prev,next,end].forEach(b=>b.type='button');controls.append(prev,next,end);panel.append(handle,title,body,controls);document.body.append(panel);
+          function view(){return $('.vet-nav [aria-current="page"]')?.dataset.view||'dashboard';}
+          function go(v){internal=true;try{const btn=$('.vet-nav [data-view="'+v+'"]');if(btn&&view()!==v)btn.click();}finally{internal=false;}}
+          function snapshot(){return {view:view(),x:scrollX,y:scrollY,focus:document.activeElement,filters:['#sourceFilter','#typeFilter'].map(s=>$(s)?.value),values:all('#demoApp input,#demoApp select').filter(e=>e.id||e.dataset.apptTime).map(e=>[e.id?'#'+e.id:'[data-appt-time="'+e.dataset.apptTime+'"]',e.value])};}
+          function restore(s){go(s.view);for(const [sel,v] of s.values){const e=$(sel);if(e)e.value=v;}const f=$('#sourceFilter');if(f)f.dispatchEvent(new Event('change'));const search=$('#vetSearch');if(search)search.dispatchEvent(new Event('input'));requestAnimationFrame(()=>{scrollTo(s.x,s.y);if(s.focus?.isConnected&&!s.focus.closest('[hidden]'))s.focus({preventScroll:true});});}
+          function stop(back){if(!start)return;const s=start;start=null;target?.classList.remove('vr-focus');target=null;panel.hidden=true;drag=null;if(back&&!$('#demoApp').hidden)restore(s);}
+          function intersects(x,y,w,h,r){return Math.max(0,Math.min(x+w,r.right)-Math.max(x,r.left))*Math.max(0,Math.min(y+h,r.bottom)-Math.max(y,r.top));}
+          function place(preferred){if(!start||!target)return;const margin=8,r=target.getBoundingClientRect(),W=innerWidth,H=innerHeight;panel.style.maxHeight=Math.max(100,H-16)+'px';const w=panel.offsetWidth;const available=Math.max(r.top-20,H-r.bottom-20);if(W<700&&available>125)panel.style.maxHeight=Math.min(H-16,available)+'px';const h=panel.offsetHeight;const clamp=(x,y)=>[Math.max(margin,Math.min(x,W-w-margin)),Math.max(margin,Math.min(y,H-h-margin))];const list=[clamp(r.left,r.bottom+12),clamp(r.left,r.top-h-12),clamp(r.right+12,r.top),clamp(r.left-w-12,r.top),clamp(8,8),clamp(W-w-8,H-h-8)];if(preferred)list.unshift(clamp(...preferred));const score=p=>intersects(p[0],p[1],w,h,r)*100000+(preferred?Math.hypot(p[0]-preferred[0],p[1]-preferred[1]):Math.hypot(p[0]+w/2-(r.left+r.right)/2,p[1]+h/2-(r.top+r.bottom)/2));list.sort((a,b)=>score(a)-score(b));panel.style.left=list[0][0]+'px';panel.style.top=list[0][1]+'px';}
+          function step(){target?.classList.remove('vr-focus');const [v,sel,t,d]=steps[index];go(v);target=$(sel);title.textContent=(index+1)+' / '+steps.length+'　'+t;desc.textContent=d;err.textContent='';prev.disabled=index===0;next.textContent=index===steps.length-1?'完了':'次へ';manual=false;panel.style.maxHeight='';if(!target||!target.getClientRects().length){err.textContent='対象画面を確認できません。終了して再体験してください。';next.disabled=true;return;}next.disabled=false;target.classList.add('vr-focus');target.scrollIntoView({block:'center',inline:'nearest'});place();requestAnimationFrame(()=>place());}
+          function startTour(){if($('#demoApp').hidden||start)return;start=snapshot();index=0;panel.hidden=false;step();handle.focus({preventScroll:true});}
+          prev.onclick=()=>{if(index>0){index--;step();}};next.onclick=()=>{if(index===steps.length-1)stop(true);else{index++;step();}};end.onclick=()=>stop(true);
+          handle.addEventListener('pointerdown',e=>{if(!start)return;drag={id:e.pointerId,x:e.clientX-panel.offsetLeft,y:e.clientY-panel.offsetTop};handle.setPointerCapture(e.pointerId);});handle.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId){manual=true;place([e.clientX-drag.x,e.clientY-drag.y]);}});for(const name of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(name,()=>{drag=null;});handle.addEventListener('keydown',e=>{const k={ArrowLeft:[-20,0],ArrowRight:[20,0],ArrowUp:[0,-20],ArrowDown:[0,20]}[e.key];if(k){e.preventDefault();manual=true;place([panel.offsetLeft+k[0],panel.offsetTop+k[1]]);}});
+          function onMove(){if(start&&!raf){raf=requestAnimationFrame(()=>{raf=0;place(manual?[panel.offsetLeft,panel.offsetTop]:undefined);});}}window.addEventListener('resize',onMove);window.addEventListener('scroll',onMove,true);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&start&&!dialog.open){e.preventDefault();stop(true);}});
+          document.addEventListener('click',e=>{if(start&&!internal&&e.target.closest('.vet-nav [data-view],[data-jump],#vetBack,#logout,#sideLogout,#resetDemo'))stop(false);},true);
+          new MutationObserver(()=>{if($('#demoApp').hidden)stop(false);}).observe($('#demoApp'),{attributes:true,attributeFilter:['hidden']});
+          if(new URLSearchParams(location.search).get('support')==='tour')$('#demoForm').addEventListener('submit',()=>{queueMicrotask(()=>{if(!$('#demoApp').hidden)startTour();});});
+          })();
+          
+          VET_R13C_1
+          cat > /tmp/vet-r13c/tool/docs.css <<'VET_R13C_2'
+          *{box-sizing:border-box}body{margin:0;background:#f3f6f4;color:#18312a;font-family:system-ui,'Noto Sans JP','Yu Gothic',sans-serif;font-size:16px;line-height:1.6}main{max-width:1200px;margin:auto;padding:18px}header{padding:18px 0}h1{font-size:clamp(24px,4vw,36px);margin:0}h2{font-size:22px}h3{font-size:18px}p{margin:7px 0}button,a,select{font:inherit;overflow-wrap:anywhere}button,.link{min-height:44px;padding:9px 12px;border:1px solid #b5cde5;border-radius:9px;background:#f3f8ff;color:#17477b;cursor:pointer;text-decoration:none;text-align:left}button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #2c7fb5;outline-offset:2px}.top{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.note{color:#435951;font-size:14px}.roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:10px;margin:12px 0}.role{display:flex;flex-direction:column;gap:4px;min-height:100px;padding:14px;background:#fff;border:1px solid #cbdad2}.role[aria-pressed=true]{background:#e7f3ed;border:2px solid #1d7255}.role small{font-size:13px}.layout{display:grid;grid-template-columns:minmax(230px,31%) minmax(0,1fr);gap:16px;align-items:start}.toc,.content,.paper{background:#fff;border:1px solid #d7e3dd;border-radius:12px;padding:16px;min-width:0}.toc{max-height:75vh;overflow:auto;position:sticky;top:10px}.toc button{display:block;width:100%;margin:5px 0;background:#fff;color:#18312a;border-color:#d7e3dd}.toc button[aria-current=true]{background:#e7f3ed;border-color:#1d7255}.mobile{display:none}select{width:100%;min-height:44px;padding:8px;border:1px solid #b5cde5;border-radius:8px;background:#fff}.content ol{padding-left:24px}.content li{margin:8px 0}.faq{border-top:1px solid #d7e3dd;margin-top:18px;padding-top:8px}details{padding:8px 0;border-bottom:1px solid #e1e9e4}summary{cursor:pointer;font-weight:600}.manual-select{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.manual-select button[aria-pressed=true]{background:#fffbf2;border:2px solid #a98950}.paper{max-width:900px;margin:auto}.paper h1{font-size:25px}.paper h2{font-size:20px;border-bottom:1px solid #cedbd4;margin:16px 0 6px}.paper h3{font-size:17px;margin:6px 0}.paper article{margin:0 0 12px}.paper li{margin:2px 0}.quick-list{display:grid;grid-template-columns:1fr 1fr;gap:8px}.quick-list article{border:1px solid #d7e3dd;border-radius:8px;padding:8px;margin:0}.quick-list ol{padding-left:18px;margin:4px 0}.paper .foot{border-top:1px solid #d7e3dd;padding-top:7px;font-size:12px}.paper .faq{margin-top:10px}.screenonly{margin-bottom:18px}@media(max-width:650px){main{padding:10px}.layout{display:block}.toc{display:none}.mobile{display:block;margin:10px 0}.quick-list{grid-template-columns:1fr}.paper{padding:10px}}@page{size:A4 portrait;margin:12mm}@media print{body{background:#fff;font-size:10.5pt;line-height:1.42;color:#18251f}main{max-width:none;margin:0;padding:0}.screenonly{display:none!important}.paper{max-width:none;border:0;border-radius:0;padding:0}.paper h1{font-size:19pt}.paper h2{font-size:14pt;margin:10pt 0 5pt;break-after:avoid}.paper h3{font-size:11.5pt;break-after:avoid}.paper article{break-inside:avoid}.quick-list{display:grid;grid-template-columns:1fr 1fr;gap:5pt}.quick-list article{padding:6pt}.paper.quick h1{font-size:18pt}.paper.quick h2{font-size:12pt}.paper.quick h3{font-size:10.5pt}.paper.quick{font-size:10pt}.paper .foot{font-size:9pt}.paper .faq{margin-top:6pt}.paper p{margin:3pt 0}.paper li{margin:1pt 0}}
+          
+          VET_R13C_2
+          cat > /tmp/vet-r13c/tool/docs.js <<'VET_R13C_3'
+          (()=>{'use strict';const data=__VET_DOC_DATA__,mode=__VET_DOC_MODE__,root=document.querySelector('main');const E=(t,c,s)=>{const e=document.createElement(t);if(c)e.className=c;if(s)e.textContent=s;return e};const B=(s,f)=>{const e=E('button','',s);e.type='button';e.onclick=f;return e};const A=(s,href)=>{const e=E('a','link',s);e.href=href;e.target='_blank';e.rel='noopener noreferrer';return e};const roles=data.roles;let role=roles.find(r=>r.id===new URLSearchParams(location.search).get('role'))||roles[0],item=0,manual='quick';const header=E('header','screenonly');header.append(E('h1','',mode==='guide'?'DPRO PET CARE｜役割別操作ガイド':'DPRO PET CARE｜印刷用操作マニュアル'));const top=E('div','top'),close=B('このタブを閉じる',()=>{window.close();hint.textContent='閉じない場合は、ブラウザの元のタブを選択してください。'}),hint=E('p','note','元の業務タブはそのままです。');top.append(close,A('安全な病院管理DEMOを開く','owner-demo.html'));header.append(top,hint,E('p','note','業務の実施は認証済みの画面で行います。ここから登録・送信・保存は行いません。役割カードは説明の切替であり、認証権限を付与しません。'));root.append(header);const roleBox=E('div','roles screenonly');root.append(roleBox);const area=E('div');root.append(area);
+          function getItems(){return role.items.map(id=>data.articles[id]);}function selectRole(r){role=r;item=0;draw();}function drawRoles(){roleBox.replaceChildren();for(const r of roles){const b=B('',()=>selectRole(r));b.className='role';b.setAttribute('aria-pressed',String(role.id===r.id));b.append(E('strong','',r.name),E('span','',r.desc),E('small','',r.items.length+' 業務'));roleBox.append(b);}}
+          function article(a,quick=false){const e=E('article');e.dataset.article=a.id;e.append(E('h3','',a.title),E('p','note','開く画面：'+a.screen));const ol=E('ol');for(const s of (quick?a.steps.slice(0,2):a.steps))ol.append(E('li','',s));e.append(ol);if(!quick)e.append(E('p','',a.note),E('p','note','条件・注意：'+a.guard));return e;}
+          function faq(quick=false){const e=E('section','faq');e.append(E('h2','','よくある質問'));for(const id of role.faq.slice(0,quick?2:undefined)){const q=data.faq[id];if(mode==='guide'){const d=E('details');d.append(E('summary','',q.question),E('p','',q.answer));e.append(d);}else{e.append(E('h3','',q.question),E('p','',q.answer));}}return e;}
+          function drawGuide(){const items=getItems(),m=E('div','mobile');const label=E('label','','業務を選択');label.htmlFor='vet-doc-select';const sel=E('select');sel.id='vet-doc-select';items.forEach((a,i)=>{const o=E('option','',a.title);o.value=i;sel.append(o);});sel.value=item;sel.onchange=()=>{item=Number(sel.value);drawGuide()};m.append(label,sel);const l=E('div','layout'),toc=E('nav','toc');toc.setAttribute('aria-label','業務別目次');toc.append(E('h2','','業務別目次（'+items.length+'）'));items.forEach((a,i)=>{const b=B(a.title,()=>{item=i;drawGuide();const current=area.querySelector('.toc [aria-current=true]');if(current)current.focus({preventScroll:true});});b.dataset.docIndex=i;b.setAttribute('aria-current',String(i===item));toc.append(b);});const c=E('section','content');c.append(E('h2','',role.name+'｜'+(item+1)+' / '+items.length),article(items[item]),faq());l.append(toc,c);const old=area.querySelector('.toc')?.scrollTop||0;area.replaceChildren(m,l);toc.scrollTop=old;}
+          function drawPrint(){const toolbar=E('div','manual-select screenonly');for(const [id,t] of [['quick','かんたん操作マニュアル（A4・1枚）'],['detail','詳細操作マニュアル（全業務）']]){const b=B(t,()=>{manual=id;drawPrint()});b.dataset.manual=id;b.setAttribute('aria-pressed',String(id===manual));toolbar.append(b);}const p=B('印刷・PDF保存',()=>window.print());p.id='vet-print';toolbar.append(p);const paper=E('section','paper '+manual);paper.id='vet-paper';paper.append(E('h1','',manual==='quick'?'かんたん操作マニュアル':'詳細操作マニュアル'),E('p','',role.name+'｜DPRO PET CARE LINE'),E('p','note','医院名：________________　担当者：________________'));if(manual==='quick'){paper.append(E('h2','','毎日の基本操作'));const grid=E('div','quick-list');role.quick.forEach(id=>grid.append(article(data.articles[id],true)));paper.append(grid,faq(true));}else{paper.append(E('h2','','業務別目次（全'+role.items.length+'業務）'));const ol=E('ol');getItems().forEach(a=>ol.append(E('li','',a.title)));paper.append(ol);getItems().forEach(a=>paper.append(article(a)));paper.append(faq());}paper.append(E('p','foot','R13C 操作サポート｜実患者情報・認証情報は印刷しないでください。業務の実行は医院の権限・運用に従ってください。'));area.replaceChildren(toolbar,paper);}
+          function draw(){drawRoles();mode==='guide'?drawGuide():drawPrint()}draw();})();
+          
+          VET_R13C_3
+          cat > /tmp/vet-r13c/tool/generate.py <<'VET_R13C_4'
+          from pathlib import Path
+          import json,hashlib,re,shutil,sys
+          ROOT=Path(sys.argv[1]); OUT=Path(sys.argv[2]); T=Path(__file__).parent;OUT.mkdir(parents=True,exist_ok=True)
+          BASE='eb38a65cd7d4cf4195de5a7e603438158c2a6e93'
+          configs={
+          'owner-demo.html':('980f0a37b04bc9315ec10a232cf2c70e9f78a1a7',dict(role='owner',demo=True,nav='.vet-nav-bottom',dashboard='#vetOverview',hideOld='[data-jump="guide"]')),
+          'operations.html':('70364bf35fd895045e0922aab4be68f693e0cd25',dict(role='owner',demo=False,dashboard='main.page',fallback='main.page',hideOld='.tutorialDock')),
+          'owner.html':('1e597dcc66a5ab5d570193c941d5e2ebd6b32aea',dict(role='owner',demo=False,nav='aside.card.sticky')),
+          'admin.html':('c82ebecad177a08a3780eccb5b0314bc00a23578',dict(role='owner',demo=False,nav='nav.tabs')),
+          'scan-pc.html':('5e8b4174d77f8defe4f6d8df4f44fc4d5ff72555',dict(role='pc',demo=False,nav='aside.ops-side .ops-nav')),
+          'scan-ipad.html':('ce3586c1175e794240c1cca763f14a5c9dc4ed01',dict(role='ipad',demo=False,nav='aside.ops-side .ops-nav')),
+          'doctor.html':('636895566d0c6af3f023bc1767e5ef55392b64b2',dict(role='doctor',demo=False,fallback='.footer')),
+          'member.html':('7d2ebe0d6f7ecbda26a3a26672076590eae48ef0',dict(role='member',demo=False,fallback='#cardView')),
+          'waiting.html':('88bd8e088c1f14db0544fcafc563590863204e42',dict(role='member',demo=False,fallback='main.page')),
+          'appointment.html':('afca2535ea8118a8b29b41366368373405fee7eb',dict(role='member',demo=False,fallback='main.page'))}
+          def blob(b):return hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()
+          manifest={}
+          css=(T/'support.css').read_text();js=(T/'entry.js').read_text()
+          for name,(sha,cfg) in configs.items():
+           raw=(ROOT/name).read_bytes();assert blob(raw)==sha,(name,'base SHA changed; stop')
+           s=raw.decode('utf-8');assert s.count('</head>')==1 and s.count('</body>')==1 and 'id="vr-dialog"' not in s,name
+           if cfg['demo']:assert "connect-src 'none'" in s and "form-action 'none'" in s
+           # Append-only CSS/JS, no edits to the existing business scripts, CSP, auth or URLs.
+           out=s.replace('</head>','<style id="vr-support-css">\n'+css+'\n</style>\n</head>').replace('</body>','<script id="vr-support-js">\n'+js.replace('__VET_SUPPORT_CONFIG__',json.dumps(cfg,ensure_ascii=False))+'\n</script>\n</body>')
+           assert out.replace('<style id="vr-support-css">\n'+css+'\n</style>\n','').replace('<script id="vr-support-js">\n'+js.replace('__VET_SUPPORT_CONFIG__',json.dumps(cfg,ensure_ascii=False))+'\n</script>\n','')==s
+           (OUT/name).write_bytes(out.encode());manifest[name]={'base_blob':sha,'candidate_blob':blob(out.encode()),'scope':'append-only support CSS/JS'}
+          raw=(ROOT/'CONTENT_PACKAGE.json').read_bytes();canonical=json.loads(raw);gc=canonical['guide_center'];assert len(gc['articles'])==40 and len(gc['faqs'])==15
+          # Existing 40 canonical articles are retained; role allocation is a documentation decision, not a permission grant.
+          # Add explicit steps using verified formal screen names, without inventing API outcomes.
+          steps={
+          1:('運用ホーム','認証済みの運用ホームを開く。','目的別の業務カードを選ぶ。','開いた画面の医院と権限を確認する。'),
+          2:('本日共通受付一覧','本日共通受付一覧を開く。','順番受付・日時予約の種別と状態を確認する。','要確認・更新時刻を確認する。'),
+          3:('本日共通受付一覧','受付元の表示を確認する。','WEB・LINE・電話・窓口のバッジを見分ける。','同じ受付を二重登録しない。'),
+          4:('操作サポート','緑の体験型チュートリアルを選ぶ。','病院管理公開DEMOでコード1234を入力する。','案内を進め、閉じる／完了で開始画面に戻る。'),
+          5:('受付PC｜今日の受付','左メニュー「今日の受付」を開く。','来院中の受付と現在の状態を確認する。','新規受付が必要な時だけ別メニューへ進む。'),
+          6:('受付PC｜QR受付','左メニュー「QR受付」を開く。','診察券QRを読み、対象ペットを照合する。','来院受付を確定し、状態を確認する。'),
+          7:('受付iPad｜QR受付','左メニュー「QR受付」を開く。','カメラを許可し診察券QRを読み取る。','対象ペットを照合して受付する。'),
+          8:('窓口・電話受付','左メニュー「窓口・電話受付」を開く。','受付元と対象ペットを確認する。','受付を登録し今日の受付で確認する。'),
+          9:('既存患者検索','左メニュー「既存患者検索」を開く。','飼い主・ペットを検索し本人を照合する。','対象ペットを選び受付へ進む。'),
+          10:('今日の受付','来院待ち・院内受付済み・診察中を確認する。','診察後は会計待ちとして引き継ぐ。','会計終了後、受付側で完了にする。'),
+          11:('混雑目安','混雑目安を開く。','受付件数・待ち状況を確認する。','表示は目安として利用する。'),
+          12:('順番通知','順番通知の画面を開く。','対象者と通知内容を確認する。','必要な通知だけ医院の運用に従い実行する。'),
+          13:('日時指定予約','日時指定予約を開く。','サービス・担当・公開された空き枠を選ぶ。','対象ペットと内容を確認して予約する。'),
+          14:('日時指定予約管理','日時指定予約管理を開く。','対象日・予約・担当を確認する。','必要な変更・取消を行い結果を確認する。'),
+          15:('週間予約ボード','週間予約ボードを開く。','対象週と担当獣医師の予約を確認する。','予約の偏り・状態を確認する。'),
+          16:('複数ペット予約','対応医院で複数ペット予約を開く。','対象ペットごとに予約内容を確認する。','各予約を確定する前に内容を見直す。'),
+          17:('日時指定予約','対象予約を開く。','変更・キャンセルの条件を確認する。','必要な操作を明示的に確定し結果を確認する。'),
+          18:('LINEペット診察券','医院のLINEからペット診察券を開く。','本人の登録ペットを確認する。','来院時に診察券QRを提示する。'),
+          19:('ペット診察券','登録済みの診察券を開く。','ペット切替から対象のペットを選ぶ。','氏名と対象ペットの表示を確認する。'),
+          20:('飼い主・ペット登録','医院の登録入口を開く。','要求された飼い主・ペット情報を入力する。','入力内容を確認し登録・連携する。'),
+          21:('LINE連携','医院の正式な連携入口を開く。','LINEの本人確認を行う。','連携状態を確認する。'),
+          22:('獣医師｜本日の診察待ち','獣医師画面の「本日の診察待ち」を開く。','対象の受付カードを選択する。','診察メモ・フォロー指示を確認する。'),
+          23:('獣医師｜診察メモ・フォロー指示','対象の診察カードを選ぶ。','診察終了後に「診察済みにする」を実行する。','会計待ちへの引継ぎを確認する。'),
+          24:('飼い主・ペット検索','患者検索を開く。','飼い主・ペットの検索条件を入力する。','対象を照合して必要な情報を確認する。'),
+          25:('受付・獣医師の業務分担','受付は来院受付と受付状態を管理する。','獣医師は診察を行い会計待ちに引き継ぐ。','受付は会計終了後に最終完了する。'),
+          26:('LINE呼び出し管理','LINE呼び出し管理を開く。','送信対象・プレビュー・送信条件を確認する。','必要な場合のみ送信し履歴を確認する。'),
+          27:('獣医師｜診察メモ・フォロー指示','対象の診察カードを選ぶ。','診察後のフォロー指示を確認する。','院内の運用に従い必要な引継ぎを記録する。'),
+          28:('予防・再診リコール','リコール管理を開く。','予定・対象・LINE連携状態を確認する。','医院の判断で必要なフォローを行う。'),
+          29:('LINE未連携フォロー','未連携フォローを開く。','対象の飼い主と未連携状態を確認する。','必要な場合のみ連携案内を発行する。'),
+          30:('医院設定｜基本情報・受付時間','管理メニュー「基本情報」または「受付時間」を開く。','医院情報・時間を確認し必要項目を入力する。','管理者が保存し表示結果を確認する。'),
+          31:('医院設定｜定休日・臨時休業','管理メニュー「定休日」または「臨時休業」を開く。','対象日・休業条件を確認する。','設定を保存し2か月カレンダーで確認する。'),
+          32:('機能設定','医院の機能設定を開く。','現在のON/OFFと利用条件を確認する。','変更は管理者が影響を確認して実施する。'),
+          33:('ワクチン間隔設定','ワクチン間隔設定を開く。','採用ワクチンと院内ルールを確認する。','権限を持つ管理者が設定内容を保存する。'),
+          34:('HP・LINE共通設定','共通設定画面を開く。','医院情報・表示設定を確認する。','変更結果をHP・LINE側で確認する。'),
+          35:('WEB問診','医院が提供するWEB問診を開く。','求められた症状等の情報を入力する。','対象ペットと内容を確認し送信する。'),
+          36:('WEB問診管理','院内WEB問診管理を開く。','対象受付・ペットを照合する。','権限のある範囲で問診内容を確認する。'),
+          37:('WEB問診｜画像・個人情報','問診の画像・個人情報の取扱いを確認する。','業務上必要な範囲のみ閲覧する。','実患者の画像は教材や共有資料に掲載しない。'),
+          38:('操作サポート','現在の受付状態と通信状態を確認する。','重複登録や再送信を避け、必要時のみ画面を更新する。','改善しない場合は業務を止めサポートへ連絡する。'),
+          39:('患者データ管理・移行','管理者のデータ管理画面を開く。','対象・件数・権限・バックアップを確認する。','承認済みの手順だけで実行する。'),
+          40:('操作サポート','操作サポートから役割別操作ガイドを開く。','対象の役割と業務、FAQを確認する。','業務画面に戻り、必要な操作のみ行う。')}
+          articles={}
+          for a in gc['articles']:
+           n=int(a['id'][1:]);screen,*st=steps[n];a=dict(a,screen=screen,steps=st,guard=('機能の有効化・医院の運用・認証権限に従う。実行前に対象を照合する。' if n not in [4,37,38,40] else '案内自体は業務データを変更しない。'));articles[a['id']]=a
+          extra=[('X01','受付iPad｜今日の受付','scan-ipad.html','今日の受付',['左メニュー「今日の受付」を開く。','対象の受付と状態を確認する。','受付側の担当範囲で状態を更新する。']),('X02','代理登録・ペット追加','scan-pc.html','代理登録・ペット追加',['左メニュー「代理登録・ペット追加」を開く。','飼い主とペットの情報を照合する。','本人の同意と医院の運用に従って登録する。']),('X03','今日の順番受付・お薬・予防受付','waiting.html','来院受付',['医院のLINEから該当する受付を開く。','対象ペット・受付種別・必要情報を確認する。','受付を行い状態を確認する。']),('X04','診療時間・アクセス','access.html','診療時間・アクセス',['医院のLINEから診療時間・アクセスを開く。','受付時間と医院情報を確認する。','来院前に休診等の案内を確認する。']),('X05','SYSTEM CHECK','system-check.html','SYSTEM CHECK',['管理者のSYSTEM CHECKを開く。','接続・設定の表示結果を確認する。','異常時は原因を確認するまで業務操作を控える。']),('X06','LINE公式接続設定','line-setup.html','LINE接続設定',['管理者のLINE接続設定を開く。','医院の接続状態と必要設定を確認する。','秘密情報を共有せず承認済みの設定手順に従う。']),('X07','医院の本日の状態・2か月カレンダー','owner.html','医院設定',['管理メニュー「本日の状態」を開く。','受付状態を確認する。','「2か月カレンダー」で受付予定と休業設定を確認する。']),('X08','飼い主・ペット管理','admin.html','管理設定｜飼い主・ペット',['管理設定の「飼い主・ペット」を開く。','対象情報を照合する。','許可された変更のみ実施する。']),('X09','本番接続確認','production-check.html','本番接続確認',['管理者の本番接続確認を開く。','本番環境と対象医院を確認する。','診断結果を確認し異常時は担当者に連絡する。']),('X10','日時予約の週間・担当確認','appointment-calendar.html','週間予約ボード',['対象週の予約一覧を開く。','担当別の予約状態を確認する。','必要に応じて日時指定予約管理へ移る。'])]
+          for id,title,link,screen,st in extra:
+           assert (ROOT/link).is_file();articles[id]=dict(id=id,title=title,feature_link=link,screen=screen,steps=st,note='既存の正式画面に沿って操作する。',guard='医院の運用と認証権限に従う。')
+          for a in articles.values():
+           if a['feature_link']!='RUNTIME':assert (ROOT/a['feature_link']).exists(),a
+          faq={q['id']:q for q in gc['faqs']};faq['Q015']=dict(id='Q015',question='チュートリアルをもう一度見られますか？',answer='操作サポートの緑カードから、独立公開DEMOで再体験できます。');faq['Q016']=dict(id='Q016',question='本番に反映されますか？',answer='独立した病院管理公開DEMOの模擬操作は本番API・DB・LINEに接続しません。')
+          # Preserve canonical article 004 content but replace obsolete launch instructions with current route.
+          articles['A004']['note']='独立した病院管理公開DEMOで何度でも再体験できます。旧10分ガイドは既存資料として保管します。'
+          def ids(ns):return ['A%03d'%n if isinstance(n,int) else n for n in ns]
+          def role(id,name,desc,ns,quick,qs):return dict(id=id,name=name,desc=desc,items=ids(ns),quick=ids(quick),faq=['Q%03d'%n for n in qs])
+          roles=[role('owner','病院・オーナー管理','医院運用・設定・管理業務',list(range(1,41))+['X05','X06','X07','X08','X09','X02'],[1,2,14,30,31,40],[2,5,7,9,10,11,12,13,14,15,16]),role('pc','受付PC','受付・QR・予約・会計引継ぎ',[1,2,3,5,6,8,9,10,11,12,14,15,17,24,25,26,29,36,38,40,'X02'],[5,6,8,9,10,14],[1,3,4,5,9,12,16]),role('ipad','受付iPad','カメラQR受付・院内受付',[1,2,3,7,8,9,10,11,14,15,24,25,36,38,40,'X01','X02'],['X01',7,8,9,10,25],[1,3,4,5,12,16]),role('doctor','獣医師','診察・会計待ちへの引継ぎ',[2,22,23,24,25,27,28,36,37,38,40],[22,23,25,27,36,37],[4,8,10,11,12,16]),role('member','飼い主（LINE・WEB）','診察券・順番受付・日時予約',[11,13,16,17,18,19,20,21,35,37,38,40,'X03','X04'],[18,19,20,'X03',13,17],[6,7,8,16])]
+          # Every role gets initial/daily/help guidance; role allocation remains subject to live authorization verification.
+          for r in roles:assert set(r['quick'])<=set(r['items']) and all(a in articles for a in r['items'])
+          data=dict(roles=roles,articles=articles,faq=faq)
+          for name,mode in [('vet-support-guide.html','guide'),('vet-support-print.html','print')]:
+           assert not (ROOT/name).exists(),(name,'existing file; stop')
+           script=(T/'docs.js').read_text().replace('__VET_DOC_DATA__',json.dumps(data,ensure_ascii=False).replace('</','<\\/')).replace('__VET_DOC_MODE__',json.dumps(mode));doc='<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; connect-src \'none\'; form-action \'none\'; base-uri \'none\'"><title>DPRO PET CARE｜操作サポート</title><style>'+(T/'docs.css').read_text()+'</style></head><body><main></main><script>'+script+'</script></body></html>'
+           (OUT/name).write_text(doc,encoding='utf-8');manifest[name]={'base_blob':None,'candidate_blob':blob(doc.encode()),'scope':'new standalone support document'}
+          (OUT.parent/'manifest.json').write_text(json.dumps(dict(base=BASE,canonical_blob=blob(raw),files=manifest,roles=[dict(id=r['id'],name=r['name'],count=len(r['items']),print=2) for r in roles],unique_articles=len(articles),tutorial_steps=11),ensure_ascii=False,indent=2))
+          print('Generated',len(manifest),'candidate files; source unchanged.')
+          
+          VET_R13C_4
+          cat > /tmp/vet-r13c/tool/qa.py <<'VET_R13C_5'
+          from pathlib import Path
+          import sys,json,threading,http.server,functools,subprocess,re,zipfile,traceback,os
+          from playwright.sync_api import sync_playwright
+          import fitz
+          candidate=Path(sys.argv[1]).resolve(); evidence=Path(sys.argv[2]).resolve();evidence.mkdir(parents=True,exist_ok=True)
+          manifest=json.loads((candidate.parent/'manifest.json').read_text()); results=[];errors=[];denied=[];writes=[];pdfmetrics=[]
+          class Quiet(http.server.SimpleHTTPRequestHandler):
+           def log_message(self,*args):pass
+          server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(candidate)));threading.Thread(target=server.serve_forever,daemon=True).start();base='http://127.0.0.1:'+str(server.server_port)+'/'
+          def test(name,f):
+           try:f();results.append({'test':name,'result':'PASS'});print('PASS',name,flush=True)
+           except Exception as e:results.append({'test':name,'result':'FAIL','detail':str(e)});print('FAIL',name,traceback.format_exc(),flush=True)
+          def route(r):
+           q=r.request
+           if q.method!='GET':writes.append({'method':q.method,'url':q.url});r.abort();return
+           if q.url.startswith(base):r.continue_();return
+           denied.append(q.url);r.abort()
+          def norm(s):return re.sub(r'\s+','',s)
+          def setup(ctx):
+           ctx.route('**/*',route);ctx.on('page',lambda p:p.on('pageerror',lambda e:errors.append(str(e))))
+          def geometry(p):
+           return p.evaluate('''()=>{const a=document.querySelector('#vr-tour').getBoundingClientRect(),b=document.querySelector('.vr-focus').getBoundingClientRect();return {inside:a.left>=0&&a.top>=0&&a.right<=innerWidth+1&&a.bottom<=innerHeight+1,overlap:Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)),target:b.width>0&&b.height>0,controls:[...document.querySelectorAll('#vr-tour .vr-controls button')].every(e=>{const r=e.getBoundingClientRect();return r.top>=a.top&&r.bottom<=a.bottom+1})}}''')
+          def demo(b,w,h):
+           c=b.new_context(viewport={'width':w,'height':h},has_touch=w<=768,is_mobile=w<=390,service_workers='block');setup(c)
+           try:
+            p=c.new_page();p.goto(base+'owner-demo.html');p.locator('#demoPin').fill('1234');p.locator('#demoForm button[type=submit]').click();p.locator('#vr-dashboard').wait_for();assert p.locator('#vr-dashboard .vr-card').count()==3
+            assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1');p.screenshot(path=str(evidence/f'demo-{w}.png'))
+            for selector in ['#vr-dashboard [data-vr-kind=blue]','#vr-dashboard [data-vr-kind=yellow]']:
+             with p.expect_popup() as pp:p.locator(selector).click()
+             new=pp.value;new.wait_for_load_state();assert 'role=owner' in new.url;new.locator('button',has_text='このタブを閉じる').click();new.wait_for_event('close',timeout=5000) if not new.is_closed() else None
+            p.locator('.vet-nav [data-view=settings]').click();p.locator('#vetClinic').fill('未保存の架空入力');p.locator('#vr-support').click();assert p.locator('#vr-dialog').is_visible();p.screenshot(path=str(evidence/f'popup-{w}.png'));p.keyboard.press('Escape');assert not p.locator('#vr-dialog').is_visible();assert p.locator('#vetClinic').input_value()=='未保存の架空入力';assert p.locator('#vetTitle').inner_text()=='病院設定'
+            p.locator('#vr-support').click();p.locator('#vr-dialog [data-vr-kind=green]').click();assert len(c.pages)==1
+            for i in range(11):
+             p.locator('#vr-tour .vr-focus').count();p.wait_for_timeout(110);g=geometry(p);assert g['inside'] and g['target'] and g['controls'] and g['overlap']==0,(w,i,g)
+             if i in (0,5,8,10):p.screenshot(path=str(evidence/f'tour-{w}-{i+1}.png'))
+             if i==0:
+              handle=p.locator('.vr-drag');r=handle.bounding_box();x=r['x']+r['width']/2;y=r['y']+r['height']/2;old=p.locator('#vr-tour').bounding_box();
+              if w<=768:
+               session=c.new_cdp_session(p);session.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]});session.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x,'y':min(h-10,y+100)}]});session.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});session.detach()
+              else:p.mouse.move(x,y);p.mouse.down();p.mouse.move(x+70,y+100,steps=8);p.mouse.up()
+              p.wait_for_timeout(100);new=p.locator('#vr-tour').bounding_box();assert abs(old['x']-new['x'])+abs(old['y']-new['y'])>1,('drag did not move',w);assert geometry(p)['overlap']==0
+             if i==1:p.locator('#vr-tour button',has_text='前へ').click();assert p.locator('#vr-tour h3').inner_text().startswith('1 /');p.locator('#vr-tour button',has_text='次へ').click()
+             p.locator('#vr-tour button',has_text='完了' if i==10 else '次へ').click()
+            assert not p.locator('#vr-tour').is_visible();assert p.locator('#vetTitle').inner_text()=='病院設定';assert p.locator('#vetClinic').input_value()=='未保存の架空入力'
+            p.locator('#vr-support').click();p.locator('#vr-dialog [data-vr-kind=green]').click();p.locator('#vr-tour button',has_text='閉じる').click();assert p.locator('#vetTitle').inner_text()=='病院設定'
+            p.locator('#vr-support').click();p.locator('#vr-dialog [data-vr-kind=green]').click();p.locator('.vet-nav [data-view=patients]').click();assert not p.locator('#vr-tour').is_visible()
+            p.locator('#vr-support').click();p.locator('#vr-dialog [data-vr-kind=green]').click();p.locator('#sideLogout').click();assert not p.locator('#vr-tour').is_visible() and p.locator('#demoGate').is_visible()
+           finally:c.close()
+          def docs(b,w,h):
+           c=b.new_context(viewport={'width':w,'height':h},service_workers='block');setup(c)
+           try:
+            p=c.new_page();p.goto(base+'vet-support-guide.html');assert p.locator('.role').count()==len(manifest['roles'])
+            for i,r in enumerate(manifest['roles']):
+             p.locator('.role').nth(i).click();assert r['name'] in p.locator('.content h2').inner_text();assert p.locator('.toc button').count()==r['count']
+             for j in range(r['count']):
+              if w<=650:p.locator('#vet-doc-select').select_option(str(j))
+              else:p.locator('.toc button').nth(j).click()
+              assert f'{j+1} / {r["count"]}' in p.locator('.content h2').inner_text();assert p.locator('.content article li').count()>=3
+             assert p.locator('.content details').count()>0;assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+            p.screenshot(path=str(evidence/f'guide-{w}.png'))
+           finally:c.close()
+          def printrole(b,r):
+           c=b.new_context(viewport={'width':1440,'height':900},service_workers='block');setup(c)
+           try:
+            p=c.new_page();p.goto(base+'vet-support-print.html?role='+r['id']);assert r['name'] in p.locator('#vet-paper').inner_text();p.evaluate('window.__printCalls=0;window.print=()=>{window.__printCalls++}')
+            for kind in ('quick','detail'):
+             p.locator('[data-manual='+kind+']').click();p.locator('#vet-print').click();assert p.evaluate('window.__printCalls')==(1 if kind=='quick' else 2)
+             headings=p.locator('#vet-paper article h3').all_text_contents();assert len(headings)==(6 if kind=='quick' else r['count']);pdf=evidence/f'{r["id"]}-{kind}.pdf';p.pdf(path=str(pdf),prefer_css_page_size=True,print_background=True);doc=fitz.open(pdf);text=''.join(page.get_text() for page in doc);assert len(doc)==1 if kind=='quick' else len(doc)>=1
+             assert all(abs(page.rect.width-595.28)<2 and abs(page.rect.height-841.89)<2 and len(page.get_text().strip())>10 for page in doc)
+             assert all(norm(x) in norm(text) for x in headings),(r['id'],kind,'missing headings')
+             for page in doc:
+              for block in page.get_text('blocks'):
+               assert block[0]>=0 and block[1]>=0 and block[2]<=page.rect.width+1 and block[3]<=page.rect.height+1
+             pdfmetrics.append({'role':r['id'],'kind':kind,'pages':len(doc),'headings':len(headings),'print_calls':p.evaluate('window.__printCalls'),'a4':True});doc[0].get_pixmap(matrix=fitz.Matrix(1,1)).save(str(evidence/f'{r["id"]}-{kind}-p1.png'))
+           finally:c.close()
+          with sync_playwright() as pw:
+           b=pw.chromium.launch(headless=True,args=['--no-sandbox'])
+           try:
+            for w,h in [(1440,900),(768,1024),(390,844),(320,640)]:test('DEMO UI, popup, tabs, tutorial, drag, return '+str(w),lambda w=w,h=h:demo(b,w,h));test('role guide all items '+str(w),lambda w=w,h=h:docs(b,w,h))
+            for r in manifest['roles']:test('print both types '+r['id'],lambda r=r:printrole(b,r))
+           finally:b.close()
+          results.append({'test':'network safety and JS errors (isolated local files)','result':'PASS' if not writes and not errors and not denied else 'FAIL','writes':writes,'external_gets':denied,'errors':errors})
+          report={'mode':'isolated localhost Chromium; no live API; no physical device; PDF render first page images; visual human review not performed','base':manifest['base'],'results':results,'passed':sum(x['result']=='PASS' for x in results),'failed':sum(x['result']=='FAIL' for x in results),'pdf_metrics':pdfmetrics};(evidence/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2));print(json.dumps(report,ensure_ascii=False));assert report['failed']==0
+          
+          VET_R13C_5
+          python /tmp/vet-r13c/tool/generate.py "$GITHUB_WORKSPACE" /tmp/vet-r13c/candidate
+          cp /tmp/vet-r13c/manifest.json /tmp/vet-r13c/evidence/manifest.json
+      - name: Install isolated browser and fonts
+        run: |
+          python -m pip install playwright==1.55.0 pymupdf
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk
+          python -m playwright install --with-deps chromium
+      - name: Actual HTML QA (no production connections)
+        run: python /tmp/vet-r13c/tool/qa.py /tmp/vet-r13c/candidate /tmp/vet-r13c/evidence
+      - name: Package validated candidate only
+        run: |
+          cd /tmp/vet-r13c/candidate
+          zip -q /tmp/vet-r13c/evidence/DPRO_VET_R13C_CANDIDATE_ROOT.zip *.html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DPRO_VET_R13C_QA_EVIDENCE
+          path: /tmp/vet-r13c/evidence/
+          if-no-files-found: warn
