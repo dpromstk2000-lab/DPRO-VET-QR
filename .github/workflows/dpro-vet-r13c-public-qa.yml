@@ -1,0 +1,258 @@
+name: DPRO VET R13C public Pages verification
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/dpro-vet-r13c-public-qa.yml'
+permissions:
+  contents: read
+concurrency:
+  group: vet-r13c-public-qa
+  cancel-in-progress: false
+jobs:
+  public-qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify checkout and prepare public QA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/vet-live/candidate /tmp/vet-live/evidence
+          cat > /tmp/vet-live/manifest.json <<'VET_MANIFEST'
+          {
+            "base": "eb38a65cd7d4cf4195de5a7e603438158c2a6e93",
+            "canonical_blob": "fd1156d7c4b222665cec0abbb8132a2114c9d6d0",
+            "files": {
+              "owner-demo.html": {
+                "base_blob": "980f0a37b04bc9315ec10a232cf2c70e9f78a1a7",
+                "candidate_blob": "164d545e15180938ccdee009d12b86939b60f894",
+                "scope": "append-only support CSS/JS"
+              },
+              "operations.html": {
+                "base_blob": "70364bf35fd895045e0922aab4be68f693e0cd25",
+                "candidate_blob": "d919d57bb175877f1040e3bbb9e08040a8aa7365",
+                "scope": "append-only support CSS/JS"
+              },
+              "owner.html": {
+                "base_blob": "1e597dcc66a5ab5d570193c941d5e2ebd6b32aea",
+                "candidate_blob": "e8244f62f1eff48a1bc871897dfdde49c71bb878",
+                "scope": "append-only support CSS/JS"
+              },
+              "admin.html": {
+                "base_blob": "c82ebecad177a08a3780eccb5b0314bc00a23578",
+                "candidate_blob": "da6e064981508d23c9c129253f9427d3fbc61891",
+                "scope": "append-only support CSS/JS"
+              },
+              "scan-pc.html": {
+                "base_blob": "5e8b4174d77f8defe4f6d8df4f44fc4d5ff72555",
+                "candidate_blob": "5d98eab80d9dfbb1ee71b17287718f9a0f7f5e0f",
+                "scope": "append-only support CSS/JS"
+              },
+              "scan-ipad.html": {
+                "base_blob": "ce3586c1175e794240c1cca763f14a5c9dc4ed01",
+                "candidate_blob": "4176da23531b45059f46b0702a9f195dac05d4cb",
+                "scope": "append-only support CSS/JS"
+              },
+              "doctor.html": {
+                "base_blob": "636895566d0c6af3f023bc1767e5ef55392b64b2",
+                "candidate_blob": "9a2b65f82c311a3cd7bf53f8685f93781bd1cf9b",
+                "scope": "append-only support CSS/JS"
+              },
+              "member.html": {
+                "base_blob": "7d2ebe0d6f7ecbda26a3a26672076590eae48ef0",
+                "candidate_blob": "44c45f7108c72d54d81cc1ac1fb11563570968e2",
+                "scope": "append-only support CSS/JS"
+              },
+              "waiting.html": {
+                "base_blob": "88bd8e088c1f14db0544fcafc563590863204e42",
+                "candidate_blob": "9e4d0bd7356af90dfb2d71986a1d2e607bc92a20",
+                "scope": "append-only support CSS/JS"
+              },
+              "appointment.html": {
+                "base_blob": "afca2535ea8118a8b29b41366368373405fee7eb",
+                "candidate_blob": "6e67a923b79e5745c864fc83bce947e447d8c091",
+                "scope": "append-only support CSS/JS"
+              },
+              "vet-support-guide.html": {
+                "base_blob": null,
+                "candidate_blob": "2ead4def9950b1b67596ce28f1449f4a7747fb29",
+                "scope": "new standalone support document"
+              },
+              "vet-support-print.html": {
+                "base_blob": null,
+                "candidate_blob": "e35b6aea3fbd5a4dc424762990501af5b8da348e",
+                "scope": "new standalone support document"
+              }
+            },
+            "roles": [
+              {
+                "id": "owner",
+                "name": "病院・オーナー管理",
+                "count": 46,
+                "print": 2
+              },
+              {
+                "id": "pc",
+                "name": "受付PC",
+                "count": 21,
+                "print": 2
+              },
+              {
+                "id": "ipad",
+                "name": "受付iPad",
+                "count": 17,
+                "print": 2
+              },
+              {
+                "id": "doctor",
+                "name": "獣医師",
+                "count": 11,
+                "print": 2
+              },
+              {
+                "id": "member",
+                "name": "飼い主（LINE・WEB）",
+                "count": 14,
+                "print": 2
+              }
+            ],
+            "unique_articles": 50,
+            "tutorial_steps": 11,
+            "published_target": "538c03f15210c0d1a8a130d3a46c6b5654185882"
+          }
+          VET_MANIFEST
+          cat > /tmp/vet-live/qa.py <<'VET_QA'
+          from pathlib import Path
+          import sys,json,threading,http.server,functools,subprocess,re,zipfile,traceback,os
+          from playwright.sync_api import sync_playwright
+          import fitz
+          from urllib.parse import urlsplit
+          from urllib.request import Request,build_opener,HTTPRedirectHandler
+          import hashlib,time
+          candidate=Path(sys.argv[1]).resolve(); evidence=Path(sys.argv[2]).resolve();evidence.mkdir(parents=True,exist_ok=True)
+          manifest=json.loads((candidate.parent/'manifest.json').read_text()); results=[];errors=[];denied=[];writes=[];pdfmetrics=[];live_hashes={};browser_hashes={}
+          base='https://dpromstk2000-lab.github.io/DPRO-VET-QR/'
+          allowed={base+x:manifest['files'][x]['candidate_blob'] for x in ['owner-demo.html','vet-support-guide.html','vet-support-print.html']}
+          def blob(b):return hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()
+          class NoRedirect(HTTPRedirectHandler):
+           def redirect_request(self,*args,**kwargs):return None
+          opener=build_opener(NoRedirect())
+          for name,info in manifest['files'].items():
+           expected=info['candidate_blob'];assert blob((candidate/name).read_bytes())==expected,(name,'checkout drift')
+           u=base+name
+           for attempt in range(4):
+            try:
+             with opener.open(Request(u+'?r13c_verify='+manifest['published_target'],headers={'Cache-Control':'no-cache','Accept-Encoding':'identity'}),timeout=20) as response:
+              actual=blob(response.read());assert response.status==200 and actual==expected,(name,actual,expected)
+             live_hashes[name]=actual;print('PUBLIC SHA MATCH',name,actual,flush=True);break
+            except Exception:
+             if attempt==3:raise
+             time.sleep(10)
+          (evidence/'live_hashes.json').write_text(json.dumps(live_hashes,indent=2))
+          def test(name,f):
+           try:f();results.append({'test':name,'result':'PASS'});print('PASS',name,flush=True)
+           except Exception as e:results.append({'test':name,'result':'FAIL','detail':str(e)});print('FAIL',name,traceback.format_exc(),flush=True)
+          def route(r):
+           q=r.request
+           if q.method!='GET':writes.append({'method':q.method,'url':q.url});r.abort();return
+           u=urlsplit(q.url);key=u._replace(query='',fragment='').geturl()
+           if key not in allowed:denied.append(q.url);r.abort();return
+           # GET only, no redirects, verify exact public bytes before loading into browser.
+           try:
+            res=r.fetch(max_redirects=0,headers={**q.headers,'cache-control':'no-cache','accept-encoding':'identity'},timeout=20000)
+            data=res.body();actual=blob(data);assert res.status==200 and actual==allowed[key],(key,res.status,actual,allowed[key]);browser_hashes[key]=actual;r.fulfill(response=res,body=data)
+           except Exception as e:
+            errors.append(str(e));r.abort()
+          def norm(s):return re.sub(r'\s+','',s)
+          def setup(ctx):
+           ctx.route('**/*',route);ctx.on('page',lambda p:p.on('pageerror',lambda e:errors.append(str(e))))
+          def geometry(p):
+           return p.evaluate('''()=>{const a=document.querySelector('#vr-tour').getBoundingClientRect(),b=document.querySelector('.vr-focus').getBoundingClientRect();return {inside:a.left>=0&&a.top>=0&&a.right<=innerWidth+1&&a.bottom<=innerHeight+1,overlap:Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)),target:b.width>0&&b.height>0,controls:[...document.querySelectorAll('#vr-tour .vr-controls button')].every(e=>{const r=e.getBoundingClientRect();return r.top>=a.top&&r.bottom<=a.bottom+1})}}''')
+          def demo(b,w,h):
+           c=b.new_context(viewport={'width':w,'height':h},has_touch=w<=768,is_mobile=w<=390,service_workers='block');setup(c)
+           try:
+            p=c.new_page();p.goto(base+'owner-demo.html');p.locator('#demoPin').fill('1234');p.locator('#demoForm button[type=submit]').click();p.locator('#vr-dashboard').wait_for();assert p.locator('#vr-dashboard .vr-card').count()==3
+            assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1');p.screenshot(path=str(evidence/f'demo-{w}.png'))
+            for selector in ['#vr-dashboard [data-vr-kind=blue]','#vr-dashboard [data-vr-kind=yellow]']:
+             with p.expect_popup() as pp:p.locator(selector).click()
+             new=pp.value;new.wait_for_load_state();assert 'role=owner' in new.url;new.locator('button',has_text='このタブを閉じる').click();new.wait_for_event('close',timeout=5000) if not new.is_closed() else None
+            p.locator('.vet-nav [data-view=settings]').click();p.locator('#vetClinic').fill('未保存の架空入力');p.locator('#vr-support').click();assert p.locator('#vr-dialog').is_visible();p.screenshot(path=str(evidence/f'popup-{w}.png'));p.keyboard.press('Escape');assert not p.locator('#vr-dialog').is_visible();assert p.locator('#vetClinic').input_value()=='未保存の架空入力';assert p.locator('#vetTitle').inner_text()=='病院設定'
+            p.locator('#vr-support').click();p.locator('#vr-dialog [data-vr-kind=green]').click();assert len(c.pages)==1
+            for i in range(11):
+             p.locator('#vr-tour .vr-focus').count();p.wait_for_timeout(110);g=geometry(p);assert g['inside'] and g['target'] and g['controls'] and g['overlap']==0,(w,i,g)
+             if i in (0,5,8,10):p.screenshot(path=str(evidence/f'tour-{w}-{i+1}.png'))
+             if i==0:
+              handle=p.locator('.vr-drag');r=handle.bounding_box();x=r['x']+r['width']/2;y=r['y']+r['height']/2;old=p.locator('#vr-tour').bounding_box();
+              if w<=768:
+               session=c.new_cdp_session(p);session.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]});session.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x,'y':min(h-10,y+100)}]});session.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});session.detach()
+              else:p.mouse.move(x,y);p.mouse.down();p.mouse.move(x+70,y+100,steps=8);p.mouse.up()
+              p.wait_for_timeout(100);new=p.locator('#vr-tour').bounding_box();assert abs(old['x']-new['x'])+abs(old['y']-new['y'])>1,('drag did not move',w);assert geometry(p)['overlap']==0
+             if i==1:p.locator('#vr-tour button',has_text='前へ').click();assert p.locator('#vr-tour h3').inner_text().startswith('1 /');p.locator('#vr-tour button',has_text='次へ').click()
+             p.locator('#vr-tour button',has_text='完了' if i==10 else '次へ').click()
+            assert not p.locator('#vr-tour').is_visible();assert p.locator('#vetTitle').inner_text()=='病院設定';assert p.locator('#vetClinic').input_value()=='未保存の架空入力'
+            p.locator('#vr-support').click();p.locator('#vr-dialog [data-vr-kind=green]').click();p.locator('#vr-tour button',has_text='閉じる').click();assert p.locator('#vetTitle').inner_text()=='病院設定'
+            p.locator('#vr-support').click();p.locator('#vr-dialog [data-vr-kind=green]').click();p.locator('.vet-nav [data-view=patients]').click();assert not p.locator('#vr-tour').is_visible()
+            p.locator('#vr-support').click();p.locator('#vr-dialog [data-vr-kind=green]').click();p.locator('#sideLogout').click();assert not p.locator('#vr-tour').is_visible() and p.locator('#demoGate').is_visible()
+           finally:c.close()
+          def docs(b,w,h):
+           c=b.new_context(viewport={'width':w,'height':h},service_workers='block');setup(c)
+           try:
+            p=c.new_page();p.goto(base+'vet-support-guide.html');assert p.locator('.role').count()==len(manifest['roles'])
+            for i,r in enumerate(manifest['roles']):
+             p.locator('.role').nth(i).click();assert r['name'] in p.locator('#vet-guide-heading').inner_text();assert p.locator('.toc button').count()==r['count']
+             for j in range(r['count']):
+              if w<=650:p.locator('#vet-doc-select').select_option(str(j))
+              else:p.locator('.toc button').nth(j).click()
+              assert f'{j+1} / {r["count"]}' in p.locator('#vet-guide-heading').inner_text();assert p.locator('.content article li').count()>=3
+             assert p.locator('.content details').count()>0;assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+            p.screenshot(path=str(evidence/f'guide-{w}.png'))
+           finally:c.close()
+          def printrole(b,r):
+           c=b.new_context(viewport={'width':1440,'height':900},service_workers='block');setup(c)
+           try:
+            p=c.new_page();p.goto(base+'vet-support-print.html?role='+r['id']);assert r['name'] in p.locator('#vet-paper').inner_text();p.evaluate('()=>{window.__printCalls=0;window.print=()=>{window.__printCalls++};}')
+            for kind in ('quick','detail'):
+             p.locator('[data-manual='+kind+']').click();p.locator('#vet-print').click();p.wait_for_function('n=>window.__printCalls===n',arg=(1 if kind=='quick' else 2),timeout=3000);assert p.evaluate('window.__printCalls')==(1 if kind=='quick' else 2)
+             headings=p.locator('#vet-paper article h3').all_text_contents();assert len(headings)==(6 if kind=='quick' else r['count']);pdf=evidence/f'{r["id"]}-{kind}.pdf';p.pdf(path=str(pdf),prefer_css_page_size=True,print_background=True);doc=fitz.open(pdf);text=''.join(page.get_text() for page in doc);assert len(doc)==1 if kind=='quick' else len(doc)>=1
+             assert all(abs(page.rect.width-595.28)<2 and abs(page.rect.height-841.89)<2 and len(page.get_text().strip())>10 for page in doc)
+             assert all(norm(x) in norm(text) for x in headings),(r['id'],kind,'missing headings')
+             for page in doc:
+              for block in page.get_text('blocks'):
+               assert block[0]>=0 and block[1]>=0 and block[2]<=page.rect.width+1 and block[3]<=page.rect.height+1
+             pdfmetrics.append({'role':r['id'],'kind':kind,'pages':len(doc),'headings':len(headings),'print_calls':p.evaluate('window.__printCalls'),'a4':True});doc[0].get_pixmap(matrix=fitz.Matrix(1,1)).save(str(evidence/f'{r["id"]}-{kind}-p1.png'))
+           finally:c.close()
+          with sync_playwright() as pw:
+           b=pw.chromium.launch(headless=True,args=['--no-sandbox'])
+           try:
+            for w,h in [(1440,900),(768,1024),(390,844),(320,640)]:test('DEMO UI, popup, tabs, tutorial, drag, return '+str(w),lambda w=w,h=h:demo(b,w,h));test('role guide all items '+str(w),lambda w=w,h=h:docs(b,w,h))
+            for r in manifest['roles']:test('print both types '+r['id'],lambda r=r:printrole(b,r))
+           finally:b.close()
+          results.append({'test':'network safety and JS errors (public GET only)','result':'PASS' if not writes and not errors and not denied else 'FAIL','writes':writes,'external_gets':denied,'errors':errors})
+          report={'mode':'public Pages GET verified exact blob then Chromium; only 3 static HTML routes allowed; no live API; no physical device; PDF render first page images; visual human review not performed','base':manifest['base'],'published_target':manifest['published_target'],'live_hashes':live_hashes,'browser_hashes':browser_hashes,'results':results,'passed':sum(x['result']=='PASS' for x in results),'failed':sum(x['result']=='FAIL' for x in results),'pdf_metrics':pdfmetrics};(evidence/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2));print(json.dumps(report,ensure_ascii=False));assert report['failed']==0 and len(live_hashes)==12 and len(browser_hashes)==3
+
+          VET_QA
+          python - <<'PY_COPY'
+          import pathlib,json,shutil,hashlib
+          base=pathlib.Path('/tmp/vet-live');m=json.loads((base/'manifest.json').read_text());
+          for name,info in m['files'].items():
+           data=pathlib.Path(name).read_bytes();assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==info['candidate_blob'],name
+           (base/'candidate'/name).write_bytes(data)
+          shutil.copy(base/'manifest.json',base/'evidence'/'manifest.json')
+          PY_COPY
+          python -m py_compile /tmp/vet-live/qa.py
+      - name: Install browser and Japanese fonts
+        run: |
+          python -m pip install playwright==1.55.0 pymupdf
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk
+          python -m playwright install --with-deps chromium
+      - name: Verify live HTML and public DEMO without business API calls
+        run: python /tmp/vet-live/qa.py /tmp/vet-live/candidate /tmp/vet-live/evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DPRO_VET_R13C_PUBLIC_QA_EVIDENCE
+          path: /tmp/vet-live/evidence/
+          if-no-files-found: warn
